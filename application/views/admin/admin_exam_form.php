@@ -96,24 +96,28 @@
 							</form>
 						</div><hr>
 						<div class="material-datatables">
-							<table id="datatables" class="table table-responsive table-bordered">
+							<table id="datatables" class="table table-responsive table-bordered exam-form-table">
 								<thead>
-									<th>#</th>
-									<th>Course</th>
-									<th>Issue By</th>
-									<th>Ref No.</th>
-									<th>Name</th>
-									<th>Father's Name</th>
-									<th>Mother's Name</th>
-									<th>Aadhar</th>
-									<th>DOB</th>
-									<th>Training School</th>
-									<th>Medium</th>
-									<th>Image</th>
-									<th>MarkSheet</th>
-									<th>Report</th>
-									
-									<th>Action</th>
+									<tr>
+										<th>#</th>
+										<th>Course</th>
+										<th>Issue By</th>
+										<th>Ref No.</th>
+										<th>Name</th>
+										<th>Father's Name</th>
+										<th>Mother's Name</th>
+										<th>Aadhar</th>
+										<th>DOB</th>
+										<th>Training School</th>
+										<th>Medium</th>
+										<?php foreach ($practical_subject_columns as $column): ?>
+											<th>Practical Marks - <?php echo html_escape($column['header']); ?></th>
+										<?php endforeach; ?>
+										<th>Image</th>
+										<th>MarkSheet</th>
+										<th>Report</th>
+										<th>Action</th>
+									</tr>
 								</thead>
 								<tbody>
 									<?php 
@@ -133,6 +137,15 @@
 											<td><?php echo $key['dob'];?></td>
 											<td><?php echo $key['train_school'];?></td>
 											<td><?php echo $key['medium_exam'];?></td>
+											<?php
+											$record_marks = isset($practical_marks_by_record[$key['id']])
+												? $practical_marks_by_record[$key['id']]
+												: array();
+											foreach ($practical_subject_columns as $column_key => $column):
+												$mark = isset($record_marks[$column_key]) ? $record_marks[$column_key] : '';
+											?>
+												<td><?php echo $mark !== '' ? html_escape($mark) : '-'; ?></td>
+											<?php endforeach; ?>
 										    <td><img class="img-responsive img-thumbnail" src="<?php echo base_url('uploads/exam_form/'.$key['ref_no'].'/'.$key['img1'].''); ?>" style="height:70px;"></td>
 
 											

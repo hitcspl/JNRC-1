@@ -20,15 +20,24 @@
 		</div> 
 		<?php foreach($exam_form as $ed){} ?>
 		<?php foreach($batch_session as $bs){} ?>
+		<?php
+			$subject_assessments = array();
+			foreach ($configured_subjects as $configured_subject) {
+				$subject_assessments[(int) $configured_subject['id']] = $configured_subject['components'];
+			}
+		?>
 		<div class="row">
 			<div class="col-md-12">  
 				<div class="card">
 					<div class="card-header-warning">
-						<span>Edit Examination Application Form <small class="badge badge-danger"><?php echo $bs['form_open']; ?> ( Last Date Without Fine 02/02/2024 ) AND  ( Last Date With Fine 04/02/2024) <?php echo $bs['form_close']; ?> </small></span>		
+						<span>Edit Examination Application Form <small class="badge badge-danger">Opens <?php echo html_escape($bs['form_open']); ?> at <?php echo html_escape(isset($bs['form_open_time']) ? $bs['form_open_time'] : '00:00:00'); ?> ( Last Date Without Fine 02/02/2024 ) AND ( Last Date With Fine 04/02/2024 ) Closes <?php echo html_escape($bs['form_close']); ?> at <?php echo html_escape(isset($bs['form_close_time']) ? $bs['form_close_time'] : '23:59:59'); ?></small></span>
 					</div>	
 					<div class="card-body">
 						<?php
-						if($ed['batch_session']==$bs['current_session'] AND $bs['status']=='Active')
+						if(
+							$bs['status']=='Active'
+							&& !empty($form_window_open)
+						)
 						{
 							?>
 							<form method="post" action="<?php echo base_url('final_update_exam_form');?>" enctype="multipart/form-data">
@@ -242,31 +251,34 @@
 										<h4 class="text-primary" style="font-weight: 800;">I WISH TO BE EXAMINED IN THE FOLLOWING SUBJECTS :-</h4><hr>
 										<div class="material-datatables table-responsive">
 											<table class="table table-striped table-bordered " style="width: 100%">
+												<thead><tr><th>No.</th><th>Subject</th><th>Practical marks</th></tr></thead>
 												<tbody>
-													<tr>
-														<td>A.</td>
-														<td><input type="text" name="sub_1" value="<?php echo $ed['sub_1']; ?>" class="form-control"></td>
-														<td>B.</td>
-														<td><input type="text" name="sub_2" value="<?php echo $ed['sub_2']; ?>" class="form-control"></td>
-													</tr>
-													<tr>
-														<td>C.</td>
-														<td><input type="text" name="sub_3" value="<?php echo $ed['sub_3']; ?>" class="form-control"></td>
-														<td>D.</td>
-														<td><input type="text" name="sub_4" value="<?php echo $ed['sub_4']; ?>" class="form-control"></td>
-													</tr>
-													<tr>
-														<td>E.</td>
-														<td><input type="text" name="sub_5" value="<?php echo $ed['sub_5']; ?>" class="form-control"></td>
-														<td>F.</td>
-														<td><input type="text" name="sub_6" value="<?php echo $ed['sub_6']; ?>" class="form-control"></td>
-													</tr>
-													<tr>
-														<td>G.</td>
-														<td><input type="text" name="sub_7" value="<?php echo $ed['sub_7']; ?>" class="form-control"></td>
-														<td>H.</td>
-														<td><input type="text" name="sub_8" value="<?php echo $ed['sub_8']; ?>" class="form-control"></td>
-													</tr>
+													<?php for ($slot = 1; $slot <= 8; $slot++):
+														$subject_field = 'sub_' . $slot;
+														$subject_id = isset($ed[$subject_field . '_subject_id']) ? (int) $ed[$subject_field . '_subject_id'] : 0;
+														if (
+															$subject_id < 1
+															&& isset($configured_subject_ids_by_slot[$slot])
+														) {
+															$subject_id = $configured_subject_ids_by_slot[$slot];
+														}
+														$components = isset($subject_assessments[$subject_id]) ? $subject_assessments[$subject_id] : array();
+														$practical_config = isset($components['practical']) && (int) $components['practical']['is_enabled'] === 1 ? $components['practical'] : NULL;
+														$legacy_mark_editable = !empty($is_historical_form) && !empty($ed[$subject_field]);
+													?>
+														<tr>
+															<td><?php echo chr(64 + $slot); ?>.</td>
+															<td>
+																<input type="text" name="<?php echo $subject_field; ?>" value="<?php echo html_escape($ed[$subject_field]); ?>" class="form-control" readonly>
+																<input type="hidden" name="<?php echo $subject_field; ?>_subject_id" value="<?php echo $subject_id > 0 ? $subject_id : ''; ?>">
+															</td>
+															<td>
+																<input type="number" min="0" step="0.01" name="<?php echo $subject_field; ?>_practical_marks" value="<?php echo isset($ed[$subject_field . '_practical_marks']) ? html_escape($ed[$subject_field . '_practical_marks']) : ''; ?>" class="form-control" <?php echo $practical_config ? 'max="' . html_escape($practical_config['max_marks']) . '"' : ($legacy_mark_editable ? '' : 'disabled'); ?>>
+																<?php if ($practical_config): ?><small class="text-muted">Maximum: <?php echo html_escape($practical_config['max_marks']); ?> · Pass: <?php echo html_escape($practical_config['pass_marks']); ?></small><?php endif; ?>
+																<?php if (!$practical_config && $legacy_mark_editable): ?><small class="text-muted">No practical-marks maximum is configured for this previous session.</small><?php endif; ?>
+															</td>
+														</tr>
+													<?php endfor; ?>
 												</tbody>
 											</table>
 										</div>
@@ -582,7 +594,7 @@
 						}
 						else
 						{
-							echo'<h2 class="text-danger"><b>Examination Form Currently Not Available. </b></h2>';
+							echo '<h2 class="text-danger"><b>Examination form editing is not available at this time. Check the configured opening and closing date-times.</b></h2>';
 						}
 						?>
 					</div>

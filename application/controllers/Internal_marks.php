@@ -19,35 +19,7 @@ class Internal_marks extends CI_Controller
         if (!$this->require_admin()) {
             return;
         }
-
-        $status = $this->input->get('status', TRUE);
-        $status = is_scalar($status) ? trim((string) $status) : NULL;
-        if ($status === NULL) {
-            $status = 'submitted';
-        } elseif (!in_array($status, array_merge(array(''), $this->submission_statuses), TRUE)) {
-            $status = 'submitted';
-        }
-
-        $filters = array(
-            'session' => $this->query_text('session'),
-            'course' => $this->query_text('course'),
-            'school_code' => $this->query_text('school_code'),
-            'status' => $status
-        );
-        $data = array(
-            'title' => 'Internal Marks',
-            'filters' => $filters,
-            'contexts' => $this->Internal_marks_model->get_admin_contexts(),
-            'institutions' => $this->Internal_marks_model->get_admin_institutions(),
-            'submissions' => $this->Internal_marks_model->get_admin_submissions($filters),
-            'message' => $this->session->flashdata('internal_marks_message'),
-            'message_type' => $this->session->flashdata('internal_marks_message_type')
-        );
-
-        $this->load->view('admin/include/header', $data);
-        $this->load->view('admin/include/sidebar');
-        $this->load->view('admin/internal_marks', $data);
-        $this->load->view('admin/include/footer');
+        redirect('admin/internal-marks/configure');
     }
 
     public function admin_configure()
@@ -56,10 +28,14 @@ class Internal_marks extends CI_Controller
             return;
         }
 
+        $session = $this->Internal_marks_model->get_current_exam_session();
         $data = array(
             'title' => 'Internal Marks Configuration',
-            'contexts' => $this->Internal_marks_model->get_admin_contexts(),
-            'configured_windows' => $this->Internal_marks_model->get_configured_windows(),
+            'session' => $session,
+            'courses' => $this->Internal_marks_model->get_admin_courses(),
+            'configured_contexts' => $session !== ''
+                ? $this->Internal_marks_model->get_configured_contexts($session)
+                : array(),
             'message' => $this->session->flashdata('internal_marks_message'),
             'message_type' => $this->session->flashdata('internal_marks_message_type')
         );
@@ -75,19 +51,18 @@ class Internal_marks extends CI_Controller
             return;
         }
 
-        $session = $this->query_text('session');
+        $session = $this->Internal_marks_model->get_current_exam_session();
         $course = $this->query_text('course');
-        if (!$this->context_exists($session, $course)) {
-            $this->set_message('Choose a valid examination session and course.', 'warning');
+        if ($session === '' || !$this->course_exists($course)) {
+            $this->set_message('The current exam session or selected course is unavailable.', 'warning');
             redirect('admin/internal-marks/configure');
             return;
         }
 
         $data = array(
-            'title' => 'Internal Marks Window',
+            'title' => 'Configure Internal Marks',
             'session' => $session,
             'course' => $course,
-            'window' => $this->Internal_marks_model->get_window($session, $course),
             'subjects' => $this->Internal_marks_model->get_assessment_catalog($session, $course),
             'message' => $this->session->flashdata('internal_marks_message'),
             'message_type' => $this->session->flashdata('internal_marks_message_type')
@@ -108,22 +83,11 @@ class Internal_marks extends CI_Controller
             return;
         }
 
-        $session = $this->post_text('session');
+        $session = $this->Internal_marks_model->get_current_exam_session();
         $course = $this->post_text('course');
-        if (!$this->context_exists($session, $course)) {
-            $this->set_message('Choose a valid examination session and course.', 'warning');
+        if ($session === '' || !$this->course_exists($course)) {
+            $this->set_message('The current exam session or selected course is unavailable.', 'warning');
             redirect('admin/internal-marks/configure');
-            return;
-        }
-
-        $starts_at = $this->parse_datetime_local($this->post_text('starts_at'));
-        $ends_at = $this->parse_datetime_local($this->post_text('ends_at'));
-        if ($starts_at === NULL || $ends_at === NULL || $starts_at >= $ends_at) {
-            $this->set_message('Enter valid start and end times; the end must be later than the start.', 'warning');
-            redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
-                'session' => $session,
-                'course' => $course
-            )));
             return;
         }
 
@@ -135,64 +99,56 @@ class Internal_marks extends CI_Controller
         $assessments = array();
         $enabled_count = 0;
         foreach ($catalog as $subject) {
-            foreach (array('theory', 'practical') as $component) {
-                $subject_id = (int) $subject['id'];
-                $posted = isset($posted_assessments[$subject_id][$component])
-                    && is_array($posted_assessments[$subject_id][$component])
-                    ? $posted_assessments[$subject_id][$component]
-                    : array();
-                $enabled = isset($posted['enabled']) && (string) $posted['enabled'] === '1';
-                $max_marks = isset($posted['max_marks']) && is_scalar($posted['max_marks'])
-                    ? trim((string) $posted['max_marks'])
-                    : '';
-                $pass_marks = isset($posted['pass_marks']) && is_scalar($posted['pass_marks'])
-                    ? trim((string) $posted['pass_marks'])
-                    : '';
+            $component = 'practical';
+            $subject_id = (int) $subject['id'];
+            $posted = isset($posted_assessments[$subject_id][$component])
+                && is_array($posted_assessments[$subject_id][$component])
+                ? $posted_assessments[$subject_id][$component]
+                : array();
+            $enabled = isset($posted['enabled']) && (string) $posted['enabled'] === '1';
+            $max_marks = isset($posted['max_marks']) && is_scalar($posted['max_marks'])
+                ? trim((string) $posted['max_marks'])
+                : '';
+            $pass_marks = isset($posted['pass_marks']) && is_scalar($posted['pass_marks'])
+                ? trim((string) $posted['pass_marks'])
+                : '';
 
-                if ($enabled) {
-                    if (
-                        !$this->is_decimal($max_marks)
-                        || !$this->is_decimal($pass_marks)
-                        || (float) $max_marks <= 0
-                        || (float) $pass_marks > (float) $max_marks
-                    ) {
-                        $this->set_message('Enabled components need a positive maximum and a pass mark between zero and that maximum, with no more than two decimals.', 'warning');
-                        redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
-                            'session' => $session,
-                            'course' => $course
-                        )));
-                        return;
-                    }
-                    $enabled_count++;
+            if ($enabled) {
+                if (
+                    !$this->is_decimal($max_marks)
+                    || !$this->is_decimal($pass_marks)
+                    || (float) $max_marks <= 0
+                    || (float) $pass_marks > (float) $max_marks
+                ) {
+                    $this->set_message('Enabled practical marks need a positive maximum and a pass mark between zero and that maximum, with no more than two decimals.', 'warning');
+                    redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
+                        'course' => $course
+                    )));
+                    return;
                 }
-
-                $assessments[] = array(
-                    'subject_id' => $subject_id,
-                    'component' => $component,
-                    'enabled' => $enabled,
-                    'max_marks' => $enabled ? $max_marks : '',
-                    'pass_marks' => $enabled ? $pass_marks : ''
-                );
+                $enabled_count++;
             }
+
+            $assessments[] = array(
+                'subject_id' => $subject_id,
+                'component' => $component,
+                'enabled' => $enabled,
+                'max_marks' => $enabled ? $max_marks : '',
+                'pass_marks' => $enabled ? $pass_marks : ''
+            );
         }
 
         if ($enabled_count === 0) {
-            $this->set_message('Enable at least one Theory or Practical component before saving.', 'warning');
+            $this->set_message('Enable practical marks for at least one subject before saving.', 'warning');
             redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
-                'session' => $session,
                 'course' => $course
             )));
             return;
         }
 
-        $window = array(
-            'starts_at' => $starts_at,
-            'ends_at' => $ends_at,
-            'is_open' => $this->post_text('is_open') === '1'
-        );
         $admin_id = $this->session->userdata('uid');
         $admin_id = is_numeric($admin_id) ? (int) $admin_id : NULL;
-        if (!$this->Internal_marks_model->save_configuration($session, $course, $window, $assessments, $admin_id)) {
+        if (!$this->Internal_marks_model->save_configuration($session, $course, $assessments, $admin_id)) {
             $this->set_message('Configuration could not be saved. Assessment definitions may be locked because marks already exist.', 'danger');
         } else {
             $this->set_message('Internal marks configuration saved.', 'success');
@@ -354,6 +310,9 @@ class Internal_marks extends CI_Controller
 
     public function institution_index()
     {
+        redirect('fill_exam_form');
+        return;
+
         $institution = $this->require_institution();
         if (!$institution) {
             return;
@@ -371,8 +330,8 @@ class Internal_marks extends CI_Controller
         $data = array(
             'title' => 'Internal Marks',
             'contexts' => $contexts,
-            'message' => $this->session->flashdata('internal_marks_message'),
-            'message_type' => $this->session->flashdata('internal_marks_message_type')
+            'message' => $this->session->flashdata('institution_internal_marks_message'),
+            'message_type' => $this->session->flashdata('institution_internal_marks_message_type')
         );
         $this->load->view('institution/include/header');
         $this->load->view('institution/internal_marks', $data);
@@ -381,6 +340,9 @@ class Internal_marks extends CI_Controller
 
     public function institution_entry()
     {
+        redirect('fill_exam_form');
+        return;
+
         $institution = $this->require_institution();
         if (!$institution) {
             return;
@@ -399,12 +361,14 @@ class Internal_marks extends CI_Controller
             $course,
             (int) $institution['id']
         );
-        $students = $this->Internal_marks_model->get_eligible_students(
+        $assessments = $this->Internal_marks_model->get_enabled_assessments($session, $course);
+        $progress = $this->Internal_marks_model->get_institution_progress(
             $session,
             $course,
-            $institution['school_code']
+            $institution['school_code'],
+            (int) ($submission ? $submission['id'] : 0),
+            $assessments
         );
-        $assessments = $this->Internal_marks_model->get_enabled_assessments($session, $course);
         $student_identifier = $this->query_text('student_identifier');
         $student = NULL;
         $student_lookup_error = '';
@@ -439,7 +403,7 @@ class Internal_marks extends CI_Controller
             'institution' => $institution,
             'context' => $context,
             'submission' => $submission,
-            'students' => $students,
+            'progress' => $progress,
             'student_identifier' => $student_identifier,
             'student_lookup_error' => $student_lookup_error,
             'student' => $student,
@@ -447,8 +411,8 @@ class Internal_marks extends CI_Controller
             'entries' => $entries,
             'window_open' => $window_open,
             'institution_edit_allowed' => $institution_edit_allowed,
-            'message' => $this->session->flashdata('internal_marks_message'),
-            'message_type' => $this->session->flashdata('internal_marks_message_type')
+            'message' => $this->session->flashdata('institution_internal_marks_message'),
+            'message_type' => $this->session->flashdata('institution_internal_marks_message_type')
         );
         $this->load->view('institution/include/header');
         $this->load->view('institution/internal_marks_entry', $data);
@@ -457,6 +421,9 @@ class Internal_marks extends CI_Controller
 
     public function institution_save()
     {
+        redirect('fill_exam_form');
+        return;
+
         $institution = $this->require_institution();
         if (!$institution) {
             return;
@@ -553,7 +520,7 @@ class Internal_marks extends CI_Controller
             (int) $institution['id'],
             $action === 'submit'
         );
-        $this->set_message($result['ok'] ? 'Internal marks saved.' : $result['error'], $result['ok'] ? 'success' : 'warning');
+        $this->set_message($result['ok'] ? 'Internal marks saved.' : $result['error'], $result['ok'] ? 'success' : 'warning', 'institution');
         $identifier = $student['ref_no'] !== '' ? $student['ref_no'] : $student['admit_card_roll_no'];
         $this->institution_entry_redirect($session, $course, $identifier);
     }
@@ -578,13 +545,13 @@ class Internal_marks extends CI_Controller
         );
     }
 
-    private function context_exists($session, $course)
+    private function course_exists($course)
     {
-        if ($session === '' || $course === '') {
+        if ($course === '') {
             return FALSE;
         }
-        foreach ($this->Internal_marks_model->get_admin_contexts() as $context) {
-            if ($context['session_label'] === $session && $context['course'] === $course) {
+        foreach ($this->Internal_marks_model->get_admin_courses() as $available_course) {
+            if ($available_course === $course) {
                 return TRUE;
             }
         }
@@ -643,7 +610,7 @@ class Internal_marks extends CI_Controller
 
     private function institution_error_redirect($session, $course, $identifier, $message)
     {
-        $this->set_message($message, 'warning');
+        $this->set_message($message, 'warning', 'institution');
         $this->institution_entry_redirect($session, $course, $identifier);
     }
 
@@ -676,20 +643,6 @@ class Internal_marks extends CI_Controller
         return is_scalar($value) ? trim((string) $value) : '';
     }
 
-    private function parse_datetime_local($value)
-    {
-        $date = DateTime::createFromFormat('!Y-m-d\TH:i', $value);
-        $errors = DateTime::getLastErrors();
-        if (
-            !$date
-            || ($errors && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
-            || $date->format('Y-m-d\TH:i') !== $value
-        ) {
-            return NULL;
-        }
-        return $date->format('Y-m-d H:i:s');
-    }
-
     private function is_decimal($value)
     {
         return is_string($value)
@@ -702,9 +655,10 @@ class Internal_marks extends CI_Controller
         return preg_match('/\A[\t\r ]*[=+\-@]/', $value) ? "'" . $value : $value;
     }
 
-    private function set_message($message, $type)
+    private function set_message($message, $type, $audience = 'admin')
     {
-        $this->session->set_flashdata('internal_marks_message', $message);
-        $this->session->set_flashdata('internal_marks_message_type', $type);
+        $prefix = $audience === 'institution' ? 'institution_internal_marks_message' : 'internal_marks_message';
+        $this->session->set_flashdata($prefix, $message);
+        $this->session->set_flashdata($prefix . '_type', $type);
     }
 }

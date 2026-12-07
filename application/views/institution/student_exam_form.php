@@ -24,12 +24,11 @@
 			<div class="col-md-12">  
 				<div class="card">
 					<div class="card-header-info">  
-					    	<span>Examination Application Form <small class="badge badge-danger"> fillup date without late fine  22/08/2026 - 28/08/2026 and with late fine 29/08/2026 - 30/08/2026   </small></span> 	
-						<!--<span>Examination Application Form <small class="badge badge-danger"><?php echo $bs['form_open']; ?> ( Last Date Without Fine 30/06/2025 ) AND ( Last Date With Fine 01/07/2025 to 02/07/2025) 02/07/2025 </small></span>		-->
+			<span>Examination Application Form <small class="badge badge-danger">Opens <?php echo html_escape($bs['form_open']); ?> at <?php echo html_escape(isset($bs['form_open_time']) ? $bs['form_open_time'] : '00:00:00'); ?> | Closes <?php echo html_escape($bs['form_close']); ?> at <?php echo html_escape(isset($bs['form_close_time']) ? $bs['form_close_time'] : '23:59:59'); ?></small></span>
 					</div>	
 					<div class="card-body">
 						<?php
-						if($bs['status']=='Active')  
+						if($bs['status']=='Active' && !empty($form_window_open))
 						{
 							?>
 							<form method="post" action="<?php echo base_url('submit_exam_form');?>" enctype="multipart/form-data">  
@@ -38,7 +37,7 @@
 										<div class="form-group bmd-form-group is-filled">
 										    <!--onchange="myFunction()"-->
 											<label class="bmd-label-floating">Choose Course <small class="text-danger">*</small></label>
-										<select class="form-control" name="course" required id="courseSelect" onchange="loadSubjects()">
+										<select class="form-control" name="course" required id="courseSelect">
                                         <option value="">Select Course</option>
                                         <?php
                                         if($_SESSION['school_course']=='ANM')
@@ -236,50 +235,29 @@
 <div class="material-datatables table-responsive">
     <table class="table table-striped table-bordered" style="width: 100%" id="subjectTable">
         <thead>
-            <tr>
-                <th width="5%">No.</th>
-                <th width="40%">Subject</th>
-                <th width="5%">Select</th>
-                <th width="5%">No.</th>
-                <th width="40%">Subject</th>
-                <th width="5%">Select</th>
-            </tr>
+            <tr><th>No.</th><th>Subject</th><th>Select</th><th>Practical marks</th></tr>
         </thead>
         <tbody>
-            <tr>
-                <td>A.</td>
-                <td><input type="text" name="sub_1" id="sub_1" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="1" class="form-check-input subject-select"></td>
-                <td>B.</td>
-                <td><input type="text" name="sub_2" id="sub_2" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="2" class="form-check-input subject-select"></td>
-            </tr>
-            <tr>
-                <td>C.</td>
-                <td><input type="text" name="sub_3" id="sub_3" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="3" class="form-check-input subject-select"></td>
-                <td>D.</td>
-                <td><input type="text" name="sub_4" id="sub_4" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="4" class="form-check-input subject-select"></td>
-            </tr>
-            <tr>
-                <td>E.</td>
-                <td><input type="text" name="sub_5" id="sub_5" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="5" class="form-check-input subject-select"></td>
-                <td>F.</td>
-                <td><input type="text" name="sub_6" id="sub_6" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="6" class="form-check-input subject-select"></td>
-            </tr>
-            <tr>
-                <td>G.</td>
-                <td><input type="text" name="sub_7" id="sub_7" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="7" class="form-check-input subject-select"></td>
-                <td>H.</td>
-                <td><input type="text" name="sub_8" id="sub_8" class="form-control subject-input" readonly></td>
-                <td><input type="checkbox" name="selected_subjects[]" value="8" class="form-check-input subject-select"></td>
-            </tr>
+            <?php for ($slot = 1; $slot <= 8; $slot++): ?>
+                <tr>
+                    <td><?php echo chr(64 + $slot); ?>.</td>
+                    <td>
+                        <input type="text" name="sub_<?php echo $slot; ?>" id="sub_<?php echo $slot; ?>" class="form-control subject-input" readonly>
+                        <input type="hidden" name="sub_<?php echo $slot; ?>_subject_id" id="sub_<?php echo $slot; ?>_subject_id">
+                    </td>
+                    <td><input type="checkbox" name="selected_subjects[]" value="<?php echo $slot; ?>" class="form-check-input subject-select" disabled></td>
+                    <td>
+                        <input type="number" min="0" step="0.01"
+                            name="sub_<?php echo $slot; ?>_practical_marks"
+                            id="sub_<?php echo $slot; ?>_practical_marks"
+                            class="form-control inline-mark-input" disabled>
+                        <small id="sub_<?php echo $slot; ?>_practical_limit" class="text-muted"></small>
+                    </td>
+                </tr>
+            <?php endfor; ?>
         </tbody>
     </table>
+    <div id="subject-load-message" class="text-muted" role="status">Choose a course to load its configured subjects.</div>
 </div>
 
 <style>
@@ -400,44 +378,102 @@
 
 <script>
 $(document).ready(function() {
-    // Load subjects when course is selected
-    $('#courseSelect').change(function() {
-        var course = $(this).val();
-        if(course) {
-            $.ajax({
-                url: '<?= base_url("get_subjects_by_course") ?>',
-                type: 'POST',
-                data: {course: course},
-                dataType: 'json',
-                success: function(response) {
-                    // Clear all fields first
-                    $('.subject-input').val('');
-                    $('.subject-select').prop('checked', false);
-                    
-                    // Fill the subjects
-                    response.forEach(function(subject, index) {
-                        if(index < 8) {
-                            $(`#sub_${index+1}`).val(subject.subject_name);
-                        }
-                    });
-                },
-                error: function(xhr, status, error) {
-                    console.error("Error:", error);
-                    alert("Failed to load subjects. Please try again.");
-                }
+    var subjectComponents = {};
+
+    function resetSubjectSlots() {
+        subjectComponents = {};
+        for (var slot = 1; slot <= 8; slot++) {
+            $('#sub_' + slot).val('');
+            $('#sub_' + slot + '_subject_id').val('');
+            var checkbox = $('.subject-select[value="' + slot + '"]');
+            checkbox.prop('checked', false).prop('disabled', true);
+            checkbox.closest('tr').removeClass('table-primary');
+            ['practical'].forEach(function(component) {
+                var input = $('#sub_' + slot + '_' + component + '_marks');
+                input.val('').prop('disabled', true).prop('required', false).removeAttr('max');
+                $('#sub_' + slot + '_' + component + '_limit').text('');
             });
         }
+    }
+
+    function updateSlotMarks(slot) {
+        var selected = $('.subject-select[value="' + slot + '"]').is(':checked');
+        ['practical'].forEach(function(component) {
+            var input = $('#sub_' + slot + '_' + component + '_marks');
+            var settings = subjectComponents[slot] && subjectComponents[slot][component];
+            input.prop('disabled', !selected || !settings)
+                .prop('required', selected && !!settings);
+            if (settings) {
+                input.attr('max', settings.max_marks);
+                $('#sub_' + slot + '_' + component + '_limit')
+                    .text('Maximum: ' + settings.max_marks + ' · Pass: ' + settings.pass_marks);
+            } else {
+                input.val('').removeAttr('max');
+                $('#sub_' + slot + '_' + component + '_limit').text('');
+            }
+        });
+    }
+
+    $('#courseSelect').on('change', function() {
+        resetSubjectSlots();
+        var course = $(this).val();
+        if (!course) {
+            $('#subject-load-message').text('Choose a course to load its configured subjects.');
+            return;
+        }
+        $('#subject-load-message').text('Loading subjects and configured marks...');
+        $.ajax({
+            url: '<?php echo base_url("get_subjects_by_course"); ?>',
+            type: 'POST',
+            data: {course: course},
+            dataType: 'json'
+        }).done(function(response) {
+            if (!Array.isArray(response)) {
+                $('#subject-load-message').text('Unable to load subjects. Contact the administrator.');
+                return;
+            }
+            var displayedSubjects = response.slice(0, 8);
+            displayedSubjects.forEach(function(subject, index) {
+                var slot = index + 1;
+                $('#sub_' + slot).val(subject.subject_name);
+                $('#sub_' + slot + '_subject_id').val(subject.id);
+                subjectComponents[slot] = subject.components || {};
+                var checkbox = $('.subject-select[value="' + slot + '"]');
+                checkbox.prop('disabled', Object.keys(subjectComponents[slot]).length === 0);
+                updateSlotMarks(slot);
+            });
+            var configuredCount = displayedSubjects.filter(function(subject) {
+                return Object.keys(subject.components || {}).length > 0;
+            }).length;
+            var message;
+            if (response.length === 0) {
+                message = 'No subjects are configured for this course.';
+            } else if (configuredCount === 0) {
+                message = 'Marks are not configured for this course and session. Contact the administrator.';
+            } else {
+                message = 'Select each subject being applied for and enter its configured marks.';
+            }
+            if (response.length > 8) {
+                message += ' Only the first eight subjects fit on this form.';
+            }
+            $('#subject-load-message').text(message);
+        }).fail(function() {
+            $('#subject-load-message').text('Failed to load subjects. Please try again.');
+        });
     });
-    
-    // Toggle row highlighting when checkbox is clicked
+
     $(document).on('change', '.subject-select', function() {
+        var slot = parseInt(this.value, 10);
         $(this).closest('tr').toggleClass('table-primary', this.checked);
+        updateSlotMarks(slot);
     });
-    
-    // Allow clicking on subject field to toggle checkbox
+
     $(document).on('click', '.subject-input', function() {
-        var checkbox = $(this).closest('td').next().find('.subject-select');
-        checkbox.prop('checked', !checkbox.prop('checked')).trigger('change');
+        var slot = this.id.replace('sub_', '');
+        var checkbox = $('.subject-select[value="' + slot + '"]');
+        if (!checkbox.prop('disabled')) {
+            checkbox.prop('checked', !checkbox.is(':checked')).trigger('change');
+        }
     });
 });
 </script>
@@ -724,7 +760,7 @@ $(document).ready(function() {
 						}
 						else
 						{
-							echo'<h2 class="text-danger"><b>Examination Form Currently Not Available. </b></h2>';
+							echo'<h2 class="text-danger"><b>Examination form is not available at this time. Check the configured opening and closing date-times.</b></h2>';
 						}
 						?>
 					</div>

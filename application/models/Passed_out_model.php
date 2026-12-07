@@ -394,6 +394,50 @@ class Passed_out_model extends CI_Model
         return TRUE;
     }
 
+    public function restore_rejected_record($record_id, $remark, $admin_id)
+    {
+        $this->db->trans_begin();
+        $record = $this->db->query(
+            'SELECT id, status FROM passed_out_records WHERE id = ? FOR UPDATE',
+            array($record_id)
+        )->row_array();
+
+        if (!$record || $record['status'] !== 'rejected') {
+            $this->db->trans_rollback();
+            return FALSE;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->where('id', $record_id)->where('status', 'rejected')
+            ->update('passed_out_records', array(
+                'status' => 'submitted',
+                'review_remark' => NULL,
+                'submitted_at' => $now,
+                'reviewed_at' => NULL,
+                'reviewed_by' => NULL,
+                'updated_at' => $now
+            ));
+
+        $this->add_audit(
+            $record_id,
+            'admin',
+            $admin_id,
+            'restored_to_submitted',
+            'rejected',
+            'submitted',
+            $remark,
+            $now
+        );
+
+        if ($this->db->trans_status() === FALSE) {
+            $this->db->trans_rollback();
+            return FALSE;
+        }
+
+        $this->db->trans_commit();
+        return TRUE;
+    }
+
     private function add_audit($record_id, $actor_type, $actor_id, $action, $from, $to, $remark, $now)
     {
         return $this->db->insert('passed_out_record_audit', array(

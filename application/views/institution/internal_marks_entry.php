@@ -25,59 +25,45 @@
                         <?php elseif (!$window_open): ?>
                             <div class="alert alert-warning">The entry window is closed or has not started. You can view saved marks but cannot make changes.</div>
                         <?php endif; ?>
-                        <form method="get" action="<?php echo base_url('institution/internal-marks/entry'); ?>" class="mb-4">
-                            <input type="hidden" name="session" value="<?php echo html_escape($context['session_label']); ?>">
-                            <input type="hidden" name="course" value="<?php echo html_escape($context['course']); ?>">
-                            <div class="row align-items-end">
-                                <div class="col-md-8">
-                                    <label for="student-identifier">Student roll number or exam reference number</label>
-                                    <input id="student-identifier" class="form-control" type="text" name="student_identifier" value="<?php echo html_escape($student_identifier); ?>" autocomplete="off" required>
-                                    <small class="form-text text-muted">The number is matched against this institution’s exam forms for the selected session and course.</small>
+                        <?php if (!empty($assessments) && !empty($progress['student_total'])): ?>
+                            <?php $completion_percent = (int) round($progress['students_complete'] * 100 / $progress['student_total']); ?>
+                            <div class="alert alert-info">
+                                <h5>Institution submission progress</h5>
+                                <p class="mb-2"><strong><?php echo (int) $progress['students_complete']; ?> of <?php echo (int) $progress['student_total']; ?> students complete</strong>. A student is complete when every configured component has a saved Present or Absent entry.</p>
+                                <div class="progress">
+                                    <div class="progress-bar" role="progressbar" aria-label="Students with all configured components saved" aria-valuenow="<?php echo $completion_percent; ?>" aria-valuemin="0" aria-valuemax="100" style="width: <?php echo $completion_percent; ?>%"><?php echo $completion_percent; ?>%</div>
                                 </div>
-                                <div class="col-md-4">
-                                    <button class="btn btn-primary" type="submit">Find Student</button>
-                                </div>
+                                <small class="d-block mt-2">Progress reflects saved entries; unsaved changes for the selected student are not included yet.</small>
                             </div>
-                        </form>
+                        <?php endif; ?>
+                        <?php if (empty($progress['student_total'])): ?>
+                            <div class="alert alert-warning">No eligible exam-form students with assigned roll numbers were found for this institution, session, and course.</div>
+                        <?php endif; ?>
                         <?php if ($student_lookup_error !== ''): ?>
                             <div class="alert alert-warning"><?php echo html_escape($student_lookup_error); ?></div>
                         <?php endif; ?>
-                        <h5>Students added to this session</h5>
-                        <p class="text-muted">Select a student to open their configured subject components and marks.</p>
-                        <?php if (empty($students)): ?>
-                            <div class="alert alert-warning">No eligible exam-form students with assigned roll numbers were found for this institution, session, and course.</div>
-                        <?php else: ?>
-                            <div class="table-responsive mb-4">
-                                <table class="table table-bordered table-striped table-sm">
-                                    <thead>
-                                        <tr><th>Roll No.</th><th>Exam Reference</th><th>Student</th><th>Father's Name</th><th>Action</th></tr>
-                                    </thead>
-                                    <tbody>
-                                    <?php foreach ($students as $roster_student): ?>
-                                        <?php
-                                        $roster_identifier = !empty($roster_student['ref_no'])
-                                            ? $roster_student['ref_no']
-                                            : $roster_student['admit_card_roll_no'];
-                                        $is_current_student = $student && (int) $student['id'] === (int) $roster_student['id'];
-                                        ?>
-                                        <tr class="<?php echo $is_current_student ? 'table-active' : ''; ?>">
-                                            <td><?php echo html_escape($roster_student['admit_card_roll_no']); ?></td>
-                                            <td><?php echo html_escape($roster_student['ref_no']); ?></td>
-                                            <td><?php echo html_escape($roster_student['name']); ?></td>
-                                            <td><?php echo html_escape($roster_student['father_name']); ?></td>
-                                            <td>
-                                                <a class="btn btn-sm <?php echo $is_current_student ? 'btn-secondary' : 'btn-primary'; ?>" href="<?php echo base_url('institution/internal-marks/entry?' . http_build_query(array(
-                                                    'session' => $context['session_label'],
-                                                    'course' => $context['course'],
-                                                    'student_identifier' => $roster_identifier
-                                                ))); ?>">
-                                                    <?php echo $submission && $submission['status'] === 'submitted' ? 'View' : ($is_current_student ? 'Selected' : 'Enter marks'); ?>
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    <?php endforeach; ?>
-                                    </tbody>
-                                </table>
+                        <?php if (!$student && !empty($progress['student_total'])): ?>
+                            <form method="get" action="<?php echo base_url('institution/internal-marks/entry'); ?>" class="mb-4">
+                                <input type="hidden" name="session" value="<?php echo html_escape($context['session_label']); ?>">
+                                <input type="hidden" name="course" value="<?php echo html_escape($context['course']); ?>">
+                                <div class="row align-items-end">
+                                    <div class="col-md-8">
+                                        <label for="student-identifier">Student roll number or exam reference number</label>
+                                        <input id="student-identifier" class="form-control" type="text" name="student_identifier" value="<?php echo html_escape($student_identifier); ?>" autocomplete="off" required>
+                                        <small class="form-text text-muted">Enter the exact number assigned on this institution’s exam form.</small>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <button class="btn btn-primary" type="submit">Find Student</button>
+                                    </div>
+                                </div>
+                            </form>
+                            <?php if ($student_identifier === '' && $student_lookup_error === ''): ?>
+                                <div class="alert alert-secondary">Find a student by roll number or exam reference number to enter marks. Save each student’s draft before moving to the next.</div>
+                            <?php endif; ?>
+                        <?php elseif ($student): ?>
+                            <div class="d-flex justify-content-between align-items-center mb-3">
+                                <h5 class="mb-0">Selected student</h5>
+                                <a class="btn btn-outline-primary btn-sm" href="<?php echo base_url('institution/internal-marks/entry?' . http_build_query(array('session' => $context['session_label'], 'course' => $context['course']))); ?>">Find another student</a>
                             </div>
                         <?php endif; ?>
                         <?php if ($student): ?>
@@ -150,7 +136,7 @@
                                                 <td>
                                                     <select class="form-control" name="attendance_status[<?php echo $assessment_id; ?>]" <?php echo !$institution_edit_allowed ? 'disabled' : ''; ?>>
                                                         <?php if (!$entry): ?>
-                                                            <option value="" selected>Not entered</option>
+                                                            <option value="clear" selected>Not entered</option>
                                                         <?php endif; ?>
                                                         <option value="present" <?php echo $entry && $entry['attendance_status'] === 'present' ? 'selected' : ''; ?>>Present</option>
                                                         <option value="absent" <?php echo $entry && $entry['attendance_status'] === 'absent' ? 'selected' : ''; ?>>Absent</option>
@@ -167,13 +153,11 @@
                                     </table>
                                 </div>
                                 <?php if ($institution_edit_allowed): ?>
-                                    <button class="btn btn-secondary" type="submit" name="action" value="draft">Save Draft</button>
-                                    <button class="btn btn-success" type="submit" name="action" value="submit" onclick="return confirm('Lock the complete institution submission? This only succeeds after every configured component is filled for every eligible student.');">Submit All &amp; Lock</button>
-                                    <p class="form-text text-muted">You can save a draft with some components still blank. Final submission locks all marks and is available only after every configured component is complete for all eligible students.</p>
+                                    <button class="btn btn-secondary" type="submit" name="action" value="draft">Save This Student’s Draft</button>
+                                    <button class="btn btn-success" type="submit" name="action" value="submit" onclick="return confirm('Save this student’s entries and submit all marks for the institution? Every eligible student must have every configured component marked Present or Absent. If anything is incomplete, the entries will remain editable as a draft.');">Save Student &amp; Submit All Marks</button>
+                                    <p class="form-text text-muted">Save this student’s entries as a draft, then find the next student. Final submission covers every eligible student and locks the whole institution’s marks; if any component is missing, your saved entries remain a draft.</p>
                                 <?php endif; ?>
                             <?php echo form_close(); ?>
-                        <?php elseif ($student_identifier === '' && !empty($assessments)): ?>
-                            <div class="alert alert-info">Enter a student roll number or exam reference number to load the exam-form details and configured subjects.</div>
                         <?php endif; ?>
                     </div>
                 </div>

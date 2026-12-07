@@ -41,6 +41,19 @@ window.setTimeout(function()
 <script>
 $(document).ready(function() 
 {
+	var csvExportColumns = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+	var excelExportColumns = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+	if ($('#datatables').hasClass('exam-form-table')) {
+		var examFormColumnCount = $('#datatables thead th').length;
+		csvExportColumns = [];
+		excelExportColumns = [];
+		for (var csvColumn = 1; csvColumn < examFormColumnCount - 3; csvColumn++) {
+			csvExportColumns.push(csvColumn);
+		}
+		for (var excelColumn = 1; excelColumn < examFormColumnCount - 4; excelColumn++) {
+			excelExportColumns.push(excelColumn);
+		}
+	}
 	$('#datatables').DataTable(
 	{
 		"pagingType": "full_numbers",
@@ -65,7 +78,7 @@ $(document).ready(function()
                     return data;
                     }
                 },
-                columns: [1, 2, 3, 4, 5, 6,7,8, 9,10,11,12]
+                columns: csvExportColumns
             }
         },
         {
@@ -82,7 +95,7 @@ $(document).ready(function()
                     return data;
                     }
                 },
-                columns: [1, 2, 3, 4, 5, 6,7,8, 9,10,11]
+                columns: excelExportColumns
             }
         }
         /*

@@ -42,7 +42,7 @@
                                                 <?php if (in_array($record['status'], array('draft', 'rejected', 'revision_requested'), TRUE)): ?>
                                                     <a class="btn btn-sm btn-warning" href="<?php echo base_url('institution/passed-out/edit/' . (int) $record['id']); ?>">Edit</a>
                                                 <?php else: ?>
-                                                    <span class="text-muted">Locked for review</span>
+                                                    <span class="text-muted" style="font-size: 14px;">Locked for review</span>
                                                 <?php endif; ?>
                                             </td>
                                         </tr>

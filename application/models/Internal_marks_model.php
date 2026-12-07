@@ -3,14 +3,37 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Internal_marks_model extends CI_Model
 {
+    public function get_current_exam_session()
+    {
+        $session = $this->db->select('current_session')
+            ->order_by('id', 'ASC')
+            ->limit(1)
+            ->get('batch_session_tb')
+            ->row_array();
+
+        return $session && !empty($session['current_session'])
+            ? trim($session['current_session'])
+            : '';
+    }
+
+    public function get_admin_courses()
+    {
+        $rows = $this->db->distinct()
+            ->select('course')
+            ->where('course !=', '')
+            ->order_by('course', 'ASC')
+            ->get('subjects_details_tb')
+            ->result_array();
+
+        return array_column($rows, 'course');
+    }
+
     public function get_admin_contexts()
     {
         $contexts = $this->db->distinct()
             ->select('e.batch_session AS session_label, e.course')
             ->from('exam_form_tb e')
             ->join('subjects_details_tb s', 's.course = e.course')
-            ->where('e.admit_card_roll_no !=', '')
-            ->where('e.admit_card_roll_no IS NOT NULL', NULL, FALSE)
             ->order_by('e.batch_session', 'DESC')
             ->order_by('e.course', 'ASC')
             ->get()
@@ -19,10 +42,33 @@ class Internal_marks_model extends CI_Model
         foreach ($contexts as $context) {
             $context_keys[$context['session_label'] . "\0" . $context['course']] = TRUE;
         }
-        $configured_contexts = $this->db->select('session_label, course')
+        $current_sessions = $this->db->select('current_session')
+            ->where('current_session !=', '')
+            ->get('batch_session_tb')
+            ->result_array();
+        $courses = $this->db->distinct()
+            ->select('course')
+            ->order_by('course', 'ASC')
+            ->get('subjects_details_tb')
+            ->result_array();
+        foreach ($current_sessions as $current_session) {
+            foreach ($courses as $course) {
+                $context = array(
+                    'session_label' => $current_session['current_session'],
+                    'course' => $course['course']
+                );
+                $key = $context['session_label'] . "\0" . $context['course'];
+                if (!isset($context_keys[$key])) {
+                    $contexts[] = $context;
+                    $context_keys[$key] = TRUE;
+                }
+            }
+        }
+        $configured_contexts = $this->db->distinct()
+            ->select('session_label, course')
             ->order_by('session_label', 'DESC')
             ->order_by('course', 'ASC')
-            ->get('internal_marks_windows')
+            ->get('internal_marks_assessments')
             ->result_array();
         foreach ($configured_contexts as $context) {
             $key = $context['session_label'] . "\0" . $context['course'];
@@ -31,6 +77,12 @@ class Internal_marks_model extends CI_Model
                 $context_keys[$key] = TRUE;
             }
         }
+        usort($contexts, function ($left, $right) {
+            $session_order = strcmp($right['session_label'], $left['session_label']);
+            return $session_order !== 0
+                ? $session_order
+                : strcmp($left['course'], $right['course']);
+        });
         return $contexts;
     }
 
@@ -44,21 +96,42 @@ class Internal_marks_model extends CI_Model
             ->result_array();
     }
 
-    public function get_configured_windows()
+    public function get_configured_contexts($session = NULL)
     {
-        return $this->db->select(
-            'w.id, w.session_label, w.course, w.starts_at, w.ends_at, w.is_open,
-             (SELECT COUNT(*) FROM internal_marks_assessments a
-              WHERE a.session_label = w.session_label
-                AND a.course = w.course
-                AND a.is_enabled = 1) AS enabled_component_count',
+        $this->db->select(
+            'session_label, course, SUM(is_enabled) AS enabled_component_count',
             FALSE
         )
-            ->from('internal_marks_windows w')
-            ->order_by('w.session_label', 'DESC')
-            ->order_by('w.course', 'ASC')
+            ->from('internal_marks_assessments')
+            ->where('component', 'practical')
+            ->group_by(array('session_label', 'course'));
+        if ($session !== NULL) {
+            $this->db->where('session_label', $session);
+        }
+        return $this->db->order_by('session_label', 'DESC')
+            ->order_by('course', 'ASC')
             ->get()
             ->result_array();
+    }
+
+    public function normalize_exam_subject_name($subject_name)
+    {
+        $subject_name = preg_replace('/\s*\([^)]*\)/', '', trim((string) $subject_name));
+        $subject_name = strtolower($subject_name);
+        $subject_name = preg_replace('/[^a-z0-9]+/', ' ', $subject_name);
+        return trim(preg_replace('/\s+/', ' ', $subject_name));
+    }
+
+    public function get_enabled_practical_subjects($session, $course)
+    {
+        $subjects = $this->get_assessment_catalog($session, $course);
+        $enabled = array();
+        foreach ($subjects as $subject) {
+            if ((int) $subject['components']['practical']['is_enabled'] === 1) {
+                $enabled[] = $subject;
+            }
+        }
+        return $enabled;
     }
 
     public function get_assessment_catalog($session, $course)
@@ -81,17 +154,15 @@ class Internal_marks_model extends CI_Model
 
         foreach ($subjects as &$subject) {
             $subject['components'] = array();
-            foreach (array('theory', 'practical') as $component) {
-                $subject['components'][$component] = isset($by_subject[$subject['id']][$component])
-                    ? $by_subject[$subject['id']][$component]
-                    : array(
-                        'id' => 0,
-                        'component' => $component,
-                        'max_marks' => '',
-                        'pass_marks' => '',
-                        'is_enabled' => 0
-                    );
-            }
+            $subject['components']['practical'] = isset($by_subject[$subject['id']]['practical'])
+                ? $by_subject[$subject['id']]['practical']
+                : array(
+                    'id' => 0,
+                    'component' => 'practical',
+                    'max_marks' => '',
+                    'pass_marks' => '',
+                    'is_enabled' => 0
+                );
         }
         unset($subject);
 
@@ -107,14 +178,10 @@ class Internal_marks_model extends CI_Model
             ->row_array();
     }
 
-    public function save_configuration($session, $course, $window, $assessments, $admin_id)
+    public function save_configuration($session, $course, $assessments, $admin_id)
     {
         $this->db->trans_begin();
         $now = date('Y-m-d H:i:s');
-        $existing_window = $this->db->query(
-            'SELECT * FROM internal_marks_windows WHERE session_label = ? AND course = ? FOR UPDATE',
-            array($session, $course)
-        )->row_array();
         $has_marks = $this->db->query(
             'SELECT e.id
              FROM internal_marks_submissions s
@@ -123,6 +190,35 @@ class Internal_marks_model extends CI_Model
              LIMIT 1',
             array($session, $course)
         )->row_array();
+        if (!$has_marks) {
+            $mark_columns = array();
+            for ($slot = 1; $slot <= 8; $slot++) {
+                $mark_columns[] = 'sub_' . $slot . '_practical_marks IS NOT NULL';
+            }
+            $mark_condition = '(' . implode(' OR ', $mark_columns) . ')';
+            $tables = $this->db->list_tables();
+            foreach ($tables as $table) {
+                if (
+                    $table !== 'exam_form_tb'
+                    && !preg_match('/\Aexam_form_[0-9_]+_tb\z/', $table)
+                ) {
+                    continue;
+                }
+                $fields = $this->db->list_fields($table);
+                if (!in_array('sub_1_practical_marks', $fields, TRUE)) {
+                    continue;
+                }
+                $has_marks = $this->db->query(
+                    'SELECT id FROM `' . $table . '`
+                     WHERE batch_session = ? AND course = ? AND ' . $mark_condition . '
+                     LIMIT 1',
+                    array($session, $course)
+                )->row_array();
+                if ($has_marks) {
+                    break;
+                }
+            }
+        }
         $configuration_snapshot = array();
         $subjects_by_id = array();
 
@@ -174,39 +270,6 @@ class Internal_marks_model extends CI_Model
             );
         }
 
-        $window_data = array(
-            'starts_at' => $window['starts_at'],
-            'ends_at' => $window['ends_at'],
-            'is_open' => $window['is_open'] ? 1 : 0,
-            'updated_by' => $admin_id,
-            'updated_at' => $now
-        );
-
-        if ($existing_window) {
-            $this->db->where('id', $existing_window['id'])
-                ->update('internal_marks_windows', $window_data);
-            $window_id = (int) $existing_window['id'];
-        } else {
-            $window_data['session_label'] = $session;
-            $window_data['course'] = $course;
-            $window_data['created_by'] = $admin_id;
-            $window_data['created_at'] = $now;
-            $this->db->insert('internal_marks_windows', $window_data);
-            $window_id = (int) $this->db->insert_id();
-        }
-
-        $audit_data = array(
-            'submission_id' => NULL,
-            'window_id' => $window_id,
-            'actor_type' => 'admin',
-            'actor_id' => $admin_id,
-            'action' => 'window_changed',
-            'reason' => NULL,
-            'details' => json_encode($window_data),
-            'created_at' => $now
-        );
-        $this->db->insert('internal_marks_audit', $audit_data);
-
         foreach ($assessments as $assessment) {
             $subject = $subjects_by_id[$assessment['subject_id']];
 
@@ -240,7 +303,7 @@ class Internal_marks_model extends CI_Model
 
         $this->db->insert('internal_marks_audit', array(
             'submission_id' => NULL,
-            'window_id' => $window_id,
+            'window_id' => NULL,
             'actor_type' => 'admin',
             'actor_id' => $admin_id,
             'action' => 'assessment_configuration_changed',
@@ -264,14 +327,7 @@ class Internal_marks_model extends CI_Model
 
     public function get_institution_contexts($course_type)
     {
-        return $this->db->distinct()
-            ->select('w.session_label, w.course, w.starts_at, w.ends_at, w.is_open')
-            ->from('internal_marks_windows w')
-            ->where('w.course LIKE', '% ' . $course_type)
-            ->order_by('w.session_label', 'DESC')
-            ->order_by('w.course', 'ASC')
-            ->get()
-            ->result_array();
+        return array();
     }
 
     public function get_enabled_assessments($session, $course)
@@ -353,6 +409,53 @@ class Internal_marks_model extends CI_Model
             $entries[$row['assessment_id']] = $row;
         }
         return $entries;
+    }
+
+    public function get_institution_progress($session, $course, $school_code, $submission_id, $assessments)
+    {
+        $student_total = $this->db->from('exam_form_tb')
+            ->where('batch_session', $session)
+            ->where('course', $course)
+            ->where('issue_by', $school_code)
+            ->where('admit_card_roll_no !=', '')
+            ->where('admit_card_roll_no IS NOT NULL', NULL, FALSE)
+            ->count_all_results();
+        $progress = array('students_complete' => 0, 'student_total' => (int) $student_total);
+        if ((int) $student_total === 0 || (int) $submission_id < 1 || empty($assessments)) {
+            return $progress;
+        }
+
+        $assessment_ids = array();
+        foreach ($assessments as $assessment) {
+            $assessment_ids[] = (int) $assessment['id'];
+        }
+        $entries = $this->db->select('e.student_id, e.assessment_id, e.attendance_status')
+            ->from('internal_marks_entries e')
+            ->join('exam_form_tb f', 'f.id = e.student_id')
+            ->where('e.submission_id', (int) $submission_id)
+            ->where_in('e.assessment_id', $assessment_ids)
+            ->where('f.batch_session', $session)
+            ->where('f.course', $course)
+            ->where('f.issue_by', $school_code)
+            ->where('f.admit_card_roll_no !=', '')
+            ->where('f.admit_card_roll_no IS NOT NULL', NULL, FALSE)
+            ->get()
+            ->result_array();
+
+        $completed_assessments = array();
+        foreach ($entries as $entry) {
+            if (!in_array($entry['attendance_status'], array('present', 'absent'), TRUE)) {
+                continue;
+            }
+            $completed_assessments[(int) $entry['student_id']][(int) $entry['assessment_id']] = TRUE;
+        }
+        foreach ($completed_assessments as $student_assessments) {
+            if (count($student_assessments) === count($assessment_ids)) {
+                $progress['students_complete']++;
+            }
+        }
+
+        return $progress;
     }
 
     public function save_student_assessments($context, $student_id, $assessment_entries, $institution, $actor_id, $submit)

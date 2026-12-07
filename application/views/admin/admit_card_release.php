@@ -148,14 +148,41 @@
                         <?php echo form_close(); ?>
 
                         <?php if ($total_pages > 1): ?>
-                            <nav aria-label="Applicant pages">
-                                <?php for ($page_number = 1; $page_number <= $total_pages; $page_number++): ?>
+                            <?php
+                                $start_page = max(1, min($page - 2, $total_pages - 4));
+                                $end_page = min($total_pages, $start_page + 4);
+                            ?>
+                            <nav aria-label="Applicant pages" class="d-flex flex-wrap align-items-center">
+                                <?php if ($page > 1): ?>
+                                    <?php $page_query = $filters; $page_query['page'] = $page - 1; ?>
+                                    <a class="btn btn-sm btn-outline-primary mr-1 mb-1"
+                                        href="<?php echo base_url('admin/admit-cards?' . http_build_query($page_query)); ?>">Previous</a>
+                                <?php endif; ?>
+                                <?php if ($start_page > 1): ?>
+                                    <?php $page_query = $filters; $page_query['page'] = 1; ?>
+                                    <a class="btn btn-sm btn-outline-primary mr-1 mb-1"
+                                        href="<?php echo base_url('admin/admit-cards?' . http_build_query($page_query)); ?>">1</a>
+                                    <?php if ($start_page > 2): ?><span class="mr-1 mb-1" aria-hidden="true">&hellip;</span><?php endif; ?>
+                                <?php endif; ?>
+                                <?php for ($page_number = $start_page; $page_number <= $end_page; $page_number++): ?>
                                     <?php $page_query = $filters; $page_query['page'] = $page_number; ?>
-                                    <a class="btn btn-sm <?php echo $page_number === $page ? 'btn-primary' : 'btn-outline-primary'; ?>"
+                                    <a class="btn btn-sm mb-1 mr-1 <?php echo $page_number === $page ? 'btn-primary' : 'btn-outline-primary'; ?>"
+                                        <?php echo $page_number === $page ? 'aria-current="page"' : ''; ?>
                                         href="<?php echo base_url('admin/admit-cards?' . http_build_query($page_query)); ?>">
                                         <?php echo $page_number; ?>
                                     </a>
                                 <?php endfor; ?>
+                                <?php if ($end_page < $total_pages): ?>
+                                    <?php if ($end_page < $total_pages - 1): ?><span class="mr-1 mb-1" aria-hidden="true">&hellip;</span><?php endif; ?>
+                                    <?php $page_query = $filters; $page_query['page'] = $total_pages; ?>
+                                    <a class="btn btn-sm btn-outline-primary mr-1 mb-1"
+                                        href="<?php echo base_url('admin/admit-cards?' . http_build_query($page_query)); ?>"><?php echo $total_pages; ?></a>
+                                <?php endif; ?>
+                                <?php if ($page < $total_pages): ?>
+                                    <?php $page_query = $filters; $page_query['page'] = $page + 1; ?>
+                                    <a class="btn btn-sm btn-outline-primary mb-1"
+                                        href="<?php echo base_url('admin/admit-cards?' . http_build_query($page_query)); ?>">Next</a>
+                                <?php endif; ?>
                             </nav>
                         <?php endif; ?>
                     </div>

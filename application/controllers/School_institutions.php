@@ -10,6 +10,7 @@ class School_institutions extends CI_Controller
 		$this->load->model('Dashboard_model');
 		$this->load->model('Affiliation_model');
 		$this->load->model('Model_school_institutions');
+		$this->load->model('Internal_marks_model');
 	}
 	
 	
@@ -112,7 +113,10 @@ class School_institutions extends CI_Controller
 		$this->login_verification();
 		$school_id=$this->session->userdata('school_id');
 		$data['institution_details']=$this->Model_school_institutions->Get_institution_details('college_list','id',$school_id);
-		$data['batch_session']= $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
+		$session_rows = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
+		$current_session = !empty($session_rows) ? $session_rows[0] : NULL;
+		$data['batch_session'] = $current_session ? array($current_session) : array();
+		$data['form_window_open'] = $this->is_exam_form_window_open($current_session);
 		
 			 $data['subjects'] = $this->db->get('subjects_details_tb')->result_array();
 			 
@@ -122,15 +126,53 @@ class School_institutions extends CI_Controller
 	}
 	
 	public function get_subjects_by_course()
-{
-    $course = $this->input->post('course');
-    $this->db->where('course', $course);
-    $query = $this->db->get('subjects_details_tb');
-    $subjects = $query->result_array();
-    
-    header('Content-Type: application/json');
-    echo json_encode($subjects);
-}
+	{
+		if (
+			$this->session->userdata('school_code') === NULL
+			|| (string) $this->session->userdata('loginstatus') !== '1'
+			|| $this->session->userdata('role') !== 'institute'
+		) {
+			$this->login_verification();
+			return;
+		}
+		$course = $this->input->post('course', TRUE);
+		$institution_course = $this->session->userdata('school_course');
+		if (
+			!is_string($course)
+			|| !is_string($institution_course)
+			|| $institution_course === ''
+			|| substr($course, -strlen($institution_course)) !== $institution_course
+		) {
+			show_error('Choose a course assigned to your institution.', 400);
+			return;
+		}
+
+		$session_rows = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
+		$session_label = !empty($session_rows[0]['current_session'])
+			? $session_rows[0]['current_session']
+			: '';
+		$subjects = $this->Internal_marks_model->get_assessment_catalog($session_label, $course);
+		$response = array();
+		foreach ($subjects as $subject) {
+			$components = array();
+			$configuration = $subject['components']['practical'];
+			if ((int) $configuration['is_enabled'] === 1) {
+				$components['practical'] = array(
+					'max_marks' => $configuration['max_marks'],
+					'pass_marks' => $configuration['pass_marks']
+				);
+			}
+			$response[] = array(
+				'id' => (int) $subject['id'],
+				'subject_name' => $subject['subject_name'],
+				'components' => $components
+			);
+		}
+
+		$this->output
+			->set_content_type('application/json')
+			->set_output(json_encode($response));
+	}
 	
 	
 	
@@ -150,7 +192,22 @@ class School_institutions extends CI_Controller
 // 		{
 			date_default_timezone_set('Asia/Kolkata');
 			$session = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-			$batch_session=$session[0]['current_session'];
+			$current_session = !empty($session) ? $session[0] : NULL;
+			if (!$this->is_exam_form_window_open($current_session)) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = 'Examination form submission is outside the configured opening and closing times.';
+				redirect($_SERVER['HTTP_REFERER']);
+				return;
+			}
+			$batch_session = $current_session['current_session'];
+			$course = $this->input->post('course', TRUE);
+			$inline_marks = $this->validate_inline_exam_marks($course, $batch_session, TRUE);
+			if (!$inline_marks['ok']) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = $inline_marks['error'];
+				redirect($_SERVER['HTTP_REFERER']);
+				return;
+			}
 			
 			$empdata = $this->Model_school_institutions->Get_Affected_Details('exam_form_tb');
 			$prev_emp_id=$this->db->affected_rows($empdata);		
@@ -255,7 +312,7 @@ class School_institutions extends CI_Controller
 			'ref_no' 		=> $stucode,
 			'issue_by' 		=> $_SESSION['school_code'],
 			
-			'course'		=> $this->input->post('course'),
+			'course'		=> $course,
 			'name'			=> $this->input->post('name'),
 			'father_name'	=> $this->input->post('father_name'),
 			'mother_name'	=> $this->input->post('mother_name'),
@@ -375,6 +432,7 @@ class School_institutions extends CI_Controller
 			'created'	=> date("Y-m-d  h:i:s A"),
 			'ip' 		=> $_SERVER['REMOTE_ADDR']
 			);
+			$input_data = array_merge($input_data, $inline_marks['data']);
 			
 			
 			if($data_count == 0){
@@ -388,7 +446,8 @@ class School_institutions extends CI_Controller
     				redirect($_SERVER['HTTP_REFERER']);
     			}
     			else{
-        			$data1 = array_map('ucwords', $input_data);
+					$data1 = $this->normalize_exam_form_data($input_data);
+					$data1 = array_merge($data1, $inline_marks['data']);
         			// file uploading here...
         			$data2=array(
         			'img1'		=> $candidate,
@@ -405,7 +464,8 @@ class School_institutions extends CI_Controller
 			    }
 			}	
 			else{
-    			$data1 = array_map('ucwords', $input_data);
+				$data1 = $this->normalize_exam_form_data($input_data);
+				$data1 = array_merge($data1, $inline_marks['data']);
     			// file uploading here...
     			$data2=array(
     			'img1'		=> $candidate,
@@ -441,8 +501,51 @@ class School_institutions extends CI_Controller
 		$this->login_verification();
 		$school_id=$this->session->userdata('school_id');
 		$data['exam_form']=$this->Model_school_institutions->Get_institution_details('exam_form_tb','id',$id);
+		if (
+			empty($data['exam_form'])
+			|| $data['exam_form'][0]['issue_by'] !== $this->session->userdata('school_code')
+		) {
+			show_404();
+			return;
+		}
+		$session_rows = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
+		$current_session = !empty($session_rows) ? $session_rows[0] : NULL;
+		$record = $data['exam_form'][0];
+		$data['is_historical_form'] = !empty($current_session)
+			&& $record['batch_session'] !== $current_session['current_session'];
+		$assessment_session = $data['is_historical_form']
+			? $current_session['current_session']
+			: $record['batch_session'];
+		$data['configured_subjects'] = $this->Internal_marks_model->get_assessment_catalog(
+			$assessment_session,
+			$record['course']
+		);
+		$data['configured_subject_ids_by_slot'] = array();
+		for ($slot = 1; $slot <= 8; $slot++) {
+			$subject_field = 'sub_' . $slot;
+			if (
+				!empty($record[$subject_field . '_subject_id'])
+				|| empty($record[$subject_field])
+			) {
+				continue;
+			}
+			$legacy_name = $this->Internal_marks_model->normalize_exam_subject_name($record[$subject_field]);
+			$matching_subject_ids = array();
+			foreach ($data['configured_subjects'] as $configured_subject) {
+				if (
+					$legacy_name !== ''
+					&& $legacy_name === $this->Internal_marks_model->normalize_exam_subject_name($configured_subject['subject_name'])
+				) {
+					$matching_subject_ids[] = (int) $configured_subject['id'];
+				}
+			}
+			if (count($matching_subject_ids) === 1) {
+				$data['configured_subject_ids_by_slot'][$slot] = $matching_subject_ids[0];
+			}
+		}
 		$data['institution_details']=$this->Model_school_institutions->Get_institution_details('college_list','id',$school_id);
-		$data['batch_session']= $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
+		$data['batch_session'] = $current_session ? array($current_session) : array();
+		$data['form_window_open'] = $this->is_exam_form_window_open($current_session);
 		$this->load->view('institution/include/header',$data);
 		$this->load->view('institution/view_student_exam_form');
 		$this->load->view('institution/include/footer');
@@ -479,12 +582,43 @@ class School_institutions extends CI_Controller
 // 		{
 			date_default_timezone_set('Asia/Kolkata');
 			$session = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-			$batch_session=$session[0]['current_session'];			
+			$current_session = !empty($session) ? $session[0] : NULL;
+			if (!$this->is_exam_form_window_open($current_session)) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = 'Examination form editing is outside the configured opening and closing times.';
+				redirect($_SERVER['HTTP_REFERER']);
+				return;
+			}
+			$batch_session = $current_session['current_session'];
 			
 			// details update by this id & Value 
 			$id =$this->input->post('update_id');
 			
 			$session = $this->Model_school_institutions->Get_Ref_Affected_Details('exam_form_tb',$id);
+			if (
+				empty($session)
+				|| $session[0]['issue_by'] !== $this->session->userdata('school_code')
+			) {
+				show_404();
+				return;
+			}
+			$record_session = $session[0]['batch_session'];
+			$course = $this->input->post('course', TRUE);
+			$is_historical_form = $record_session !== $batch_session;
+			$assessment_session = $is_historical_form ? $batch_session : $record_session;
+			$inline_marks = $this->validate_inline_exam_marks(
+				$course,
+				$assessment_session,
+				FALSE,
+				$session[0],
+				$is_historical_form
+			);
+			if (!$inline_marks['ok']) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = $inline_marks['error'];
+				redirect($_SERVER['HTTP_REFERER']);
+				return;
+			}
 			$ref_no=$session[0]['ref_no'];			
 			$config['upload_path'] = 'uploads/exam_form/'.$ref_no; 
 			$config['allowed_types'] = 'jpg|png|jpeg|pdf';
@@ -604,9 +738,9 @@ class School_institutions extends CI_Controller
 			}
 			
 			$input_data=array(
-			'batch_session' => $batch_session,
+			'batch_session' => $record_session,
 			'issue_by' 		=> $_SESSION['school_code'],		
-			'course'		=> $this->input->post('course'),
+			'course'		=> $course,
 			'name'			=> $this->input->post('name'),
 			'father_name'	=> $this->input->post('father_name'),
 			'mother_name'	=> $this->input->post('mother_name'),
@@ -722,6 +856,7 @@ class School_institutions extends CI_Controller
 			'created'	=> date("Y-m-d  h:i:s A"),
 			'ip' 		=> $_SERVER['REMOTE_ADDR']
 			);
+			$input_data = array_merge($input_data, $inline_marks['data']);
 			
 		if($data_count == 1){
 			if($input_data['age'] < 17){
@@ -734,7 +869,8 @@ class School_institutions extends CI_Controller
 				redirect($_SERVER['HTTP_REFERER']);
 			}
 			else{
-    			$data1 = array_map('ucwords', $input_data);
+				$data1 = $this->normalize_exam_form_data($input_data);
+				$data1 = array_merge($data1, $inline_marks['data']);
     			// file uploading here...
     			$data2=array(
     			'img1'		=> $candidate,
@@ -749,7 +885,8 @@ class School_institutions extends CI_Controller
 			}
 		}	
 		else{
-			    $data1 = array_map('ucwords', $input_data);
+			    $data1 = $this->normalize_exam_form_data($input_data);
+				$data1 = array_merge($data1, $inline_marks['data']);
     			// file uploading here...
     			$data2=array(
     			'img1'		=> $candidate,
@@ -828,6 +965,7 @@ class School_institutions extends CI_Controller
 									<th>Father's Name</th>
 									<th>Aadhar</th>
 									<th>DOB</th>
+									<th>Practical Marks</th>
 									<th>Remarks</th>
 									<th>Image</th>
 									<th>Action</th>
@@ -847,6 +985,22 @@ class School_institutions extends CI_Controller
 											<td><?php echo $key['father_name'];?></td>
 											<td><?php echo $key['aadhar'];?></td>
 											<td><?php echo $key['dob'];?></td>
+											<td>
+												<?php
+												$practical_mark_entries = array();
+												for ($slot = 1; $slot <= 8; $slot++) {
+													$subject_field = 'sub_' . $slot;
+													$mark_field = $subject_field . '_practical_marks';
+													$mark = isset($key[$mark_field]) ? trim((string) $key[$mark_field]) : '';
+													if ($mark !== '') {
+														$subject = isset($key[$subject_field]) ? trim((string) $key[$subject_field]) : '';
+														$label = $subject !== '' ? $subject : 'Subject ' . $slot;
+														$practical_mark_entries[] = html_escape($label . ': ' . $mark);
+													}
+												}
+												echo !empty($practical_mark_entries) ? implode('<br>', $practical_mark_entries) : '-';
+												?>
+											</td>
 											<td class="text-danger"><?php echo $key['remarks'];?></td>											
 											<td><img class="img-responsive img-thumbnail" src="<?php echo base_url('uploads/exam_form/'.$key['ref_no'].'/'.$key['img1'].''); ?>" style="height:50px;"></td>
 											<td> 
@@ -980,6 +1134,234 @@ class School_institutions extends CI_Controller
 			$_SESSION['errmsg']="New Password And Confirm Password  Does Not Matched...? Please Try Again....";
 			redirect($_SERVER['HTTP_REFERER']);
 		}
+	}
+
+	private function validate_inline_exam_marks(
+		$course,
+		$session_label,
+		$is_new_form,
+		$existing_record = NULL,
+		$allow_unconfigured_existing = FALSE
+	)
+	{
+		$course = is_string($course) ? trim($course) : '';
+		$session_label = is_string($session_label) ? trim($session_label) : '';
+		if ($course === '' || $session_label === '') {
+			return array('ok' => FALSE, 'error' => 'Choose a valid course and examination session.');
+		}
+		$institution_course = $this->session->userdata('school_course');
+		if (
+			!is_string($institution_course)
+			|| $institution_course === ''
+			|| substr($course, -strlen($institution_course)) !== $institution_course
+		) {
+			return array('ok' => FALSE, 'error' => 'Choose a course assigned to your institution.');
+		}
+
+		$selected_slots = array();
+		$posted_slots = $this->input->post('selected_subjects');
+		if ($is_new_form) {
+			if (!is_array($posted_slots)) {
+				$posted_slots = array();
+			}
+			foreach ($posted_slots as $posted_slot) {
+				if (
+					!is_scalar($posted_slot)
+					|| !ctype_digit((string) $posted_slot)
+					|| (int) $posted_slot < 1
+					|| (int) $posted_slot > 8
+				) {
+					return array('ok' => FALSE, 'error' => 'The selected subject list is invalid. Reload the form and try again.');
+				}
+				$selected_slots[(int) $posted_slot] = TRUE;
+			}
+			if (empty($selected_slots)) {
+				return array('ok' => FALSE, 'error' => 'Select at least one subject and enter its configured marks.');
+			}
+		}
+
+		$data = array();
+		$seen_subjects = array();
+		for ($slot = 1; $slot <= 8; $slot++) {
+			$subject_field = 'sub_' . $slot;
+			$id_field = $subject_field . '_subject_id';
+			$subject_name = $this->input->post($subject_field, TRUE);
+			$subject_name = is_scalar($subject_name) ? trim((string) $subject_name) : '';
+			$posted_id = $this->input->post($id_field, TRUE);
+			$posted_id = is_scalar($posted_id) ? trim((string) $posted_id) : '';
+			$data[$id_field] = NULL;
+			$data[$subject_field . '_practical_marks'] = NULL;
+			if (!$is_new_form && $subject_name === '') {
+				continue;
+			}
+			$is_selected = $is_new_form
+				? isset($selected_slots[$slot])
+				: ($subject_name !== '' || $posted_id !== '');
+
+			if (!$is_selected) {
+				continue;
+			}
+
+			if ($posted_id !== '' && (!ctype_digit($posted_id) || (int) $posted_id < 1)) {
+				return array('ok' => FALSE, 'error' => 'A selected subject is invalid. Reload the form and try again.');
+			}
+			$this->db->from('subjects_details_tb')->where('course', $course);
+			if ($posted_id !== '') {
+				$this->db->where('id', (int) $posted_id);
+				$subject = $this->db->limit(1)->get()->row_array();
+			} else {
+				$this->db->where('subject_name', $subject_name);
+				$matches = $this->db->get()->result_array();
+				$subject = count($matches) === 1 ? $matches[0] : NULL;
+			}
+			$historical_subject_alias = FALSE;
+			if (
+				$subject
+				&& $allow_unconfigured_existing
+				&& is_array($existing_record)
+				&& isset($existing_record[$subject_field])
+				&& strcasecmp(trim($existing_record[$subject_field]), $subject_name) === 0
+			) {
+				$historical_subject_alias = $this->Internal_marks_model->normalize_exam_subject_name($existing_record[$subject_field])
+					=== $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
+			}
+			if (
+				!$subject
+				|| $subject_name === ''
+				|| (
+					strcasecmp(trim($subject['subject_name']), $subject_name) !== 0
+					&& !$historical_subject_alias
+				)
+			) {
+				return array('ok' => FALSE, 'error' => 'A selected subject does not belong to the chosen course.');
+			}
+			$subject_id = (int) $subject['id'];
+			if (isset($seen_subjects[$subject_id])) {
+				return array('ok' => FALSE, 'error' => 'Select each subject only once.');
+			}
+			$seen_subjects[$subject_id] = TRUE;
+			$data[$id_field] = $subject_id;
+			$data[$subject_field] = $allow_unconfigured_existing
+				&& is_array($existing_record)
+				&& isset($existing_record[$subject_field])
+				? $existing_record[$subject_field]
+				: $subject['subject_name'];
+			$mark_field = $subject_field . '_practical_marks';
+			$raw_mark = $this->input->post($mark_field, TRUE);
+			$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
+
+			$configured = $this->db
+				->where('session_label', $session_label)
+				->where('course', $course)
+				->where('subject_id', $subject_id)
+				->where('component', 'practical')
+				->where('is_enabled', 1)
+				->get('internal_marks_assessments')
+				->result_array();
+			$components = array();
+			foreach ($configured as $assessment) {
+				$components[$assessment['component']] = $assessment;
+			}
+			if (empty($components)) {
+				if ($allow_unconfigured_existing && is_array($existing_record)) {
+					if ($raw_mark === '') {
+						$data[$mark_field] = NULL;
+						continue;
+					}
+					if (
+						!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
+						|| (float) $raw_mark > 99999.99
+					) {
+						return array(
+							'ok' => FALSE,
+							'error' => 'Practical marks for this previous session must be between 0 and 99999.99.'
+						);
+					}
+					$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
+					continue;
+				}
+				return array(
+					'ok' => FALSE,
+					'error' => 'Internal marks are not configured for ' . $subject['subject_name'] . '. Contact the board administrator.'
+				);
+			}
+
+			if (!isset($components['practical'])) {
+				if ($raw_mark !== '') {
+					return array('ok' => FALSE, 'error' => 'Marks were entered for a component that is not enabled.');
+				}
+				continue;
+			}
+			if (
+				!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
+				|| (float) $raw_mark > (float) $components['practical']['max_marks']
+			) {
+				return array(
+					'ok' => FALSE,
+					'error' => 'Practical marks for ' . $subject['subject_name']
+						. ' must be between 0 and ' . $components['practical']['max_marks'] . '.'
+				);
+			}
+			$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
+		}
+
+		return array('ok' => TRUE, 'data' => $data, 'error' => '');
+	}
+
+	private function normalize_exam_form_data($data)
+	{
+		foreach ($data as $field => $value) {
+			if (is_string($value)) {
+				$data[$field] = ucwords($value);
+			}
+		}
+		return $data;
+	}
+
+	private function is_exam_form_window_open($session)
+	{
+		if (empty($session) || $session['status'] !== 'Active') {
+			return FALSE;
+		}
+		$open_time = isset($session['form_open_time']) ? $session['form_open_time'] : '00:00:00';
+		$close_time = isset($session['form_close_time']) ? $session['form_close_time'] : '23:59:59';
+		$open = $this->parse_exam_session_boundary($session['form_open'], $open_time);
+		$close = $this->parse_exam_session_boundary($session['form_close'], $close_time);
+		if (!$open || !$close || $close <= $open) {
+			return FALSE;
+		}
+		$now = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
+		return $now >= $open && $now < $close;
+	}
+
+	private function parse_exam_session_boundary($date, $time)
+	{
+		if (!is_string($date) || !is_string($time)) {
+			return NULL;
+		}
+		if (preg_match('/\A\d{2}:\d{2}\z/', $time)) {
+			$time .= ':00';
+		}
+		if (
+			!preg_match('/\A\d{2}\/\d{2}\/\d{4}\z/', $date)
+			|| !preg_match('/\A\d{2}:\d{2}:\d{2}\z/', $time)
+		) {
+			return NULL;
+		}
+		$boundary = DateTime::createFromFormat(
+			'!d/m/Y H:i:s',
+			$date . ' ' . $time,
+			new DateTimeZone('Asia/Kolkata')
+		);
+		$errors = DateTime::getLastErrors();
+		if (
+			$boundary === FALSE
+			|| ($errors !== FALSE && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+			|| $boundary->format('d/m/Y H:i:s') !== $date . ' ' . $time
+		) {
+			return NULL;
+		}
+		return $boundary;
 	}
 	
 	

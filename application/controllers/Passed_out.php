@@ -560,10 +560,41 @@ class Passed_out extends CI_Controller
         redirect('admin/passed-out/' . (int) $record_id);
     }
 
+    public function admin_restore_rejected($record_id)
+    {
+        if (!$this->require_admin()) {
+            return;
+        }
+        if ($this->input->method(TRUE) !== 'POST') {
+            show_404();
+            return;
+        }
+
+        $posted_remark = $this->input->post('restore_remark', FALSE);
+        $remark = is_scalar($posted_remark) ? trim((string) $posted_remark) : '';
+        if ($remark === '' || strlen($remark) > 4000) {
+            $this->set_message('Enter a restoration remark of at most 4,000 characters.', 'warning');
+            redirect('admin/passed-out/' . (int) $record_id);
+            return;
+        }
+
+        $admin_id = $this->session->userdata('uid');
+        $admin_id = is_numeric($admin_id) ? (int) $admin_id : NULL;
+        if (!$this->Passed_out_model->restore_rejected_record((int) $record_id, $remark, $admin_id)) {
+            $this->set_message('Only a rejected form can be restored to Submitted. Refresh the form and try again.', 'warning');
+            redirect('admin/passed-out/' . (int) $record_id);
+            return;
+        }
+
+        $this->set_message('Rejected form restored to Submitted for review.', 'success');
+        redirect('admin/passed-out/' . (int) $record_id);
+    }
+
     public function download_document($record_id, $document_id)
     {
         $record_id = (string) $record_id;
         $document_id = (string) $document_id;
+        $preview = $this->input->get('preview', TRUE) === '1';
         if (!ctype_digit($record_id) || !ctype_digit($document_id)) {
             show_404();
             return;
@@ -603,7 +634,9 @@ class Passed_out extends CI_Controller
         }
         header('Content-Type: ' . $mime);
         header('Content-Length: ' . filesize($path));
-        header('Content-Disposition: attachment; filename="passed-out-document-' . (int) $document['id'] . '"');
+        $disposition = $preview ? 'inline' : 'attachment';
+        $extension = strtolower(pathinfo($document['stored_filename'], PATHINFO_EXTENSION));
+        header('Content-Disposition: ' . $disposition . '; filename="passed-out-document-' . (int) $document['id'] . '.' . $extension . '"');
         header('Cache-Control: no-store, private');
         header('X-Content-Type-Options: nosniff');
         readfile($path);

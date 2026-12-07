@@ -18,166 +18,102 @@ class Export extends CI_Controller {
         $object->setActiveSheetIndex(0); 
         
 		$session = $this->export->Get_Affected_Details('batch_session_tb');
-		$batch_session=$session[0]['current_session'];
-		$anm1 = $this->export->Get_exam_data('exam_form_tb',$batch_session,'1st Year ANM');
-		$anm2 = $this->export->Get_exam_data('exam_form_tb',$batch_session,'2nd Year ANM');
-		$gnm1 = $this->export->Get_exam_data('exam_form_tb',$batch_session,'1st Year GNM');
-		$gnm2 = $this->export->Get_exam_data('exam_form_tb',$batch_session,'2nd Year GNM');
-		$gnm3 = $this->export->Get_exam_data('exam_form_tb',$batch_session,'3rd Year GNM');
-	     $jnrc_url='https://jnrcranchi.com/uploads/exam_form/';
-
-        $output = '';
-        $output .= "
-		<table class='table' border='1'>
-			<thead>
-				<th style='background-color:#c7c7c7;'> # </th>  
-				<th style='background-color:#c7c7c7;'>School Code</th>  
-				<th style='background-color:#c7c7c7;'>Course</th>  
-				<th style='background-color:#c7c7c7;'>Name</th>  
-				<th style='background-color:#c7c7c7;'>Reference No.</th>      
-				<th style='background-color:#c7c7c7;'>Date of Birth</th>
-				<th style='background-color:#c7c7c7;'>Father's Name</th>
-				<th style='background-color:#c7c7c7;'>Mother's Name</th>
-				<th style='background-color:#c7c7c7;'>Aadhar</th>
-				<th style='background-color:#c7c7c7;'>Training School</th>
-				<th style='background-color:#c7c7c7;'>Medium Exam</th>
-				<th style='background-color:#c7c7c7;'>Image</th>
-				<th style='background-color:#c7c7c7;'>CML Rank</th>
-
-			
-				
-				
-				
-
-				
-			</thead>
-			<tbody>
-				";
-				$i=1;
-				foreach($anm1 as $item)
-				{ 
-					$output .= "
-					<tr>
-						<td style='text-align:center;'>".$i."</td>
-						<td style='text-align:center;'>".$item->issue_by."</td>
-						<td style='text-align:center;'>".$item->course."</td>
-						<td style='text-align:center;'>".$item->name."</td>
-						<td style='text-align:center;'>".$item->ref_no."</td>
-						<td style='text-align:center;'>".$item->dob."</td>
-						<td style='text-align:center;'>".$item->father_name."</td>
-						<td style='text-align:center;'>".$item->mother_name."</td>
-						<td style='text-align:center;'>".$item->aadhar."</td>
-						<td style='text-align:center;'>".$item->train_school."</td>
-						<td style='text-align:center;'>".$item->medium_exam."</td>
-						<td style='text-align:center;'>" . $jnrc_url . $item->ref_no . '/' . $item->img1 . "</td>
-							<td style='text-align:center;'>".$item->cmlrank."</td>
-				    
-				
-						
-					
-
-					</tr>";
-					$i++;
+		$batch_session = $session[0]['current_session'];
+		$this->load->model('Internal_marks_model');
+		$course_names = array(
+			'1st Year ANM',
+			'2nd Year ANM',
+			'1st Year GNM',
+			'2nd Year GNM',
+			'3rd Year GNM'
+		);
+		$course_groups = array();
+		$practical_subject_columns = array();
+		foreach ($course_names as $course) {
+			$course_groups[$course] = $this->export->Get_exam_data('exam_form_tb', $batch_session, $course);
+			$subjects = $this->Internal_marks_model->get_enabled_practical_subjects($batch_session, $course);
+			foreach ($subjects as $subject) {
+				$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
+				if ($subject_key !== '') {
+					$column_key = strtolower(trim($course)) . '|' . $subject_key;
+					$practical_subject_columns[$column_key] = array(
+						'course' => $course,
+						'subject_name' => $subject['subject_name']
+					);
 				}
-				$i=1;
-				foreach($anm2 as $item)
-				{ 
-					$output .= "
-					<tr>
-						<td style='text-align:center;'>".$i."</td>
-						<td style='text-align:center;'>".$item->issue_by."</td>
-						<td style='text-align:center;'>".$item->course."</td>
-						<td style='text-align:center;'>".$item->name."</td>
-						<td style='text-align:center;'>".$item->ref_no."</td>
-						<td style='text-align:center;'>".$item->dob."</td>
-						<td style='text-align:center;'>".$item->father_name."</td>
-						<td style='text-align:center;'>".$item->mother_name."</td>
-						<td style='text-align:center;'>".$item->aadhar."</td>
-						<td style='text-align:center;'>".$item->train_school."</td>
-						<td style='text-align:center;'>".$item->medium_exam."</td>
-						<td style='text-align:center;'>" . $jnrc_url . $item->ref_no . '/' . $item->img1 . "</td>
-						<td style='text-align:center;'>".$item->cmlrank."</td>
+			}
+		}
+		foreach ($practical_subject_columns as $column_key => $column) {
+			$practical_subject_columns[$column_key]['header'] = $column['course'] . ' - ' . $column['subject_name'];
+		}
+		$jnrc_url = 'https://jnrcranchi.com/uploads/exam_form/';
+		$headers = array(
+			'#',
+			'School Code',
+			'Course',
+			'Name',
+			'Reference No.',
+			'Date of Birth',
+			"Father's Name",
+			"Mother's Name",
+			'Aadhar',
+			'Training School',
+			'Medium Exam',
+			'Image',
+			'CML Rank'
+		);
+		foreach ($practical_subject_columns as $column) {
+			$headers[] = 'Practical Marks - ' . $column['header'];
+		}
 
-						
+		$output = "<table class='table' border='1'><thead><tr>";
+		foreach ($headers as $header) {
+			$output .= "<th style='background-color:#c7c7c7;'>" . html_escape($header) . "</th>";
+		}
+		$output .= "</tr></thead><tbody>";
 
-					</tr>";
-					$i++;
+		foreach ($course_groups as $course => $group) {
+			$i = 1;
+			foreach ($group as $item) {
+				$image_url = $jnrc_url . $item->ref_no . '/' . $item->img1;
+				$values = array(
+					$i,
+					$item->issue_by,
+					$item->course,
+					$item->name,
+					$item->ref_no,
+					$item->dob,
+					$item->father_name,
+					$item->mother_name,
+					$item->aadhar,
+					$item->train_school,
+					$item->medium_exam,
+					$image_url,
+					$item->cmlrank
+				);
+				$output .= "<tr>";
+				foreach ($values as $value) {
+					$output .= "<td style='text-align:center;'>" . html_escape($value) . "</td>";
 				}
-				$i=1;
-				foreach($gnm1 as $item)
-				{ 
-					$output .= "
-					<tr>
-						<td style='text-align:center;'>".$i."</td>
-						<td style='text-align:center;'>".$item->issue_by."</td>
-						<td style='text-align:center;'>".$item->course."</td>
-						<td style='text-align:center;'>".$item->name."</td>
-						<td style='text-align:center;'>".$item->ref_no."</td>
-						<td style='text-align:center;'>".$item->dob."</td>
-						<td style='text-align:center;'>".$item->father_name."</td>
-						<td style='text-align:center;'>".$item->mother_name."</td>
-						<td style='text-align:center;'>".$item->aadhar."</td>
-						<td style='text-align:center;'>".$item->train_school."</td>
-						<td style='text-align:center;'>".$item->medium_exam."</td>
-						<td style='text-align:center;'>" . $jnrc_url . $item->ref_no . '/' . $item->img1 . "</td>
-						<td style='text-align:center;'>".$item->cmlrank."</td>
-
-					
-
-					</tr>";
-					$i++;
+				$marks_by_subject = array();
+				for ($slot = 1; $slot <= 8; $slot++) {
+					$subject_field = 'sub_' . $slot;
+					$mark_field = $subject_field . '_practical_marks';
+					$subject = isset($item->$subject_field) ? trim((string) $item->$subject_field) : '';
+					if ($subject !== '') {
+						$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject);
+						$marks_by_subject[strtolower(trim($course)) . '|' . $subject_key] = isset($item->$mark_field) ? $item->$mark_field : '';
+					}
 				}
-				$i=1;
-				foreach($gnm2 as $item)
-				{ 
-					$output .= "
-					<tr>
-						<td style='text-align:center;'>".$i."</td>
-						<td style='text-align:center;'>".$item->issue_by."</td>
-						<td style='text-align:center;'>".$item->course."</td>
-						<td style='text-align:center;'>".$item->name."</td>
-						<td style='text-align:center;'>".$item->ref_no."</td>
-						<td style='text-align:center;'>".$item->dob."</td>
-						<td style='text-align:center;'>".$item->father_name."</td>
-						<td style='text-align:center;'>".$item->mother_name."</td>
-						<td style='text-align:center;'>".$item->aadhar."</td>
-						<td style='text-align:center;'>".$item->train_school."</td>
-						<td style='text-align:center;'>".$item->medium_exam."</td>
-						<td style='text-align:center;'>" . $jnrc_url . $item->ref_no . '/' . $item->img1 . "</td>
-						<td style='text-align:center;'>".$item->cmlrank."</td>
-
-						
-
-					</tr>";
-					$i++;
+				foreach ($practical_subject_columns as $subject_key => $column) {
+					$marks = isset($marks_by_subject[$subject_key]) ? $marks_by_subject[$subject_key] : '';
+					$output .= "<td style='text-align:center;'>" . html_escape($marks) . "</td>";
 				}
-				$i=1;
-				foreach($gnm3 as $item)
-				{ 
-					$output .= "
-					<tr>
-						<td style='text-align:center;'>".$i."</td>
-						<td style='text-align:center;'>".$item->issue_by."</td>
-						<td style='text-align:center;'>".$item->course."</td>
-						<td style='text-align:center;'>".$item->name."</td>
-						<td style='text-align:center;'>".$item->ref_no."</td>
-						<td style='text-align:center;'>".$item->dob."</td>
-						<td style='text-align:center;'>".$item->father_name."</td>
-						<td style='text-align:center;'>".$item->mother_name."</td>
-						<td style='text-align:center;'>".$item->aadhar."</td>
-						<td style='text-align:center;'>".$item->train_school."</td>
-						<td style='text-align:center;'>".$item->medium_exam."</td>
-					<td style='text-align:center;'>" . $jnrc_url . $item->ref_no . '/' . $item->img1 . "</td>
-						<td style='text-align:center;'>".$item->cmlrank."</td>
-
-						
-
-					</tr>";
-					$i++;
-				}
-				$output .= "
-			</tbody>
-		</table>";  
+				$output .= "</tr>";
+				$i++;
+			}
+		}
+		$output .= "</tbody></table>";
 		//print_r($output);
 		$rand = rand(1234, 9898);   
 		$fileName = "" . $rand . "_" .time() . ".xls"; 

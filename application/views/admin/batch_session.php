@@ -56,8 +56,8 @@
 								<thead>
 									<th>#</th>
 									<th>Current Exam Batch Session </th>
-									<th>Form Filling Open Date </th>
-									<th>Form Filling Closing Date</th>
+									<th>Form Filling Opens At</th>
+									<th>Form Filling Closes At</th>
 									<th>Status</th>
 									<th class="disabled-sorting">Action</th>
 								</thead>
@@ -70,8 +70,8 @@
 										<tr>
 											<td><?php echo $i;?></td>
 											<td><?php echo $key['current_session'];?></td>											
-											<td><?php echo $key['form_open'];?></td>											
-											<td><?php echo $key['form_close'];?></td>										
+											<td><?php echo html_escape($key['form_open']); ?><br><small><?php echo html_escape(isset($key['form_open_time']) ? $key['form_open_time'] : '00:00:00'); ?></small></td>
+											<td><?php echo html_escape($key['form_close']); ?><br><small><?php echo html_escape(isset($key['form_close_time']) ? $key['form_close_time'] : '23:59:59'); ?></small></td>
 											<td><?php echo $key['status'];?></td>										
 											<td>
 												<a class="btn btn-success btn-sm" title="Edit" data-toggle="modal" data-target="#EditmyModal<?php echo $key['id'];?>" href="javascript:void();"><i class="fa fa-pencil"></i></a> 
@@ -105,9 +105,21 @@
 																</div>
 																<div class="col-sm-6">
 																	<div class="form-group bmd-form-group is-filled">
+																		<label>Form Filling Open Time</label>
+																		<input type="time" name="open_time" class="form-control" step="1" value="<?php echo html_escape(isset($key['form_open_time']) ? $key['form_open_time'] : '00:00:00'); ?>" required>
+																	</div>
+																</div>
+																<div class="col-sm-6">
+																	<div class="form-group bmd-form-group is-filled">
 																		<label class="bmd-label-floating">Form Filling Close Date </label>
 																		<input type="text" name="close_date" class="form-control datepicker" value="<?php echo $key['form_close'];?>" autocomplete="off">
 																	</div>																	
+																</div>
+																<div class="col-sm-6">
+																	<div class="form-group bmd-form-group is-filled">
+																		<label>Form Filling Closing Time</label>
+																		<input type="time" name="close_time" class="form-control" step="1" value="<?php echo html_escape(isset($key['form_close_time']) ? $key['form_close_time'] : '23:59:59'); ?>" required>
+																	</div>
 																</div>
 																<div class="col-sm-12">
 																	<div class="form-group bmd-form-group is-filled">

@@ -19,6 +19,12 @@
 			</div>
 		</div> 
 		<?php foreach($row as $ed){} ?>
+		<?php
+			$subject_assessments = array();
+			foreach ($configured_subjects as $configured_subject) {
+				$subject_assessments[(int) $configured_subject['id']] = $configured_subject['components'];
+			}
+		?>
 		
 		<div class="row">
 			<div class="col-md-12">  
@@ -208,31 +214,36 @@
 										<h4 class="text-primary" style="font-weight: 800;">I WISH TO BE EXAMINED IN THE FOLLOWING SUBJECTS :-</h4><hr>
 										<div class="material-datatables table-responsive">
 											<table class="table table-striped table-bordered " style="width: 100%">
+												<thead>
+													<tr><th>No.</th><th>Subject</th><th>Practical marks</th></tr>
+												</thead>
 												<tbody>
-													<tr>
-														<td>A.</td>
-														<td><input type="text" name="sub_1" value="<?php echo $ed['sub_1']; ?>" class="form-control"></td>
-														<td>B.</td>
-														<td><input type="text" name="sub_2" value="<?php echo $ed['sub_2']; ?>" class="form-control"></td>
-													</tr>
-													<tr>
-														<td>C.</td>
-														<td><input type="text" name="sub_3" value="<?php echo $ed['sub_3']; ?>" class="form-control"></td>
-														<td>D.</td>
-														<td><input type="text" name="sub_4" value="<?php echo $ed['sub_4']; ?>" class="form-control"></td>
-													</tr>
-													<tr>
-														<td>E.</td>
-														<td><input type="text" name="sub_5" value="<?php echo $ed['sub_5']; ?>" class="form-control"></td>
-														<td>F.</td>
-														<td><input type="text" name="sub_6" value="<?php echo $ed['sub_6']; ?>" class="form-control"></td>
-													</tr>
-													<tr>
-														<td>G.</td>
-														<td><input type="text" name="sub_7" value="<?php echo $ed['sub_7']; ?>" class="form-control"></td>
-														<td>H.</td>
-														<td><input type="text" name="sub_8" value="<?php echo $ed['sub_8']; ?>" class="form-control"></td>
-													</tr>
+													<?php for ($slot = 1; $slot <= 8; $slot++):
+														$subject_field = 'sub_' . $slot;
+														$subject_id = isset($ed[$subject_field . '_subject_id']) ? (int) $ed[$subject_field . '_subject_id'] : 0;
+														if ($subject_id < 1 && isset($configured_subject_ids_by_slot[$slot])) {
+															$subject_id = $configured_subject_ids_by_slot[$slot];
+														}
+														$components = isset($subject_assessments[$subject_id]) ? $subject_assessments[$subject_id] : array();
+														$practical_config = isset($components['practical']) && (int) $components['practical']['is_enabled'] === 1
+															? $components['practical']
+															: NULL;
+														$has_subject = !empty($ed[$subject_field]);
+														$mark_field = $subject_field . '_practical_marks';
+													?>
+														<tr>
+															<td><?php echo chr(64 + $slot); ?>.</td>
+															<td><input type="text" name="<?php echo $subject_field; ?>" value="<?php echo html_escape($ed[$subject_field]); ?>" class="form-control" readonly></td>
+															<td>
+																<input type="number" min="0" step="0.01" name="<?php echo $mark_field; ?>" value="<?php echo isset($ed[$mark_field]) ? html_escape($ed[$mark_field]) : ''; ?>" class="form-control" <?php echo $practical_config ? 'max="' . html_escape($practical_config['max_marks']) . '"' : ''; ?> <?php echo $has_subject ? '' : 'disabled'; ?>>
+																<?php if ($practical_config): ?>
+																	<small class="text-muted">Maximum: <?php echo html_escape($practical_config['max_marks']); ?> · Pass: <?php echo html_escape($practical_config['pass_marks']); ?></small>
+																<?php elseif ($has_subject): ?>
+																	<small class="text-muted">No practical-marks maximum is configured for this assessment.</small>
+																<?php endif; ?>
+															</td>
+														</tr>
+													<?php endfor; ?>
 												</tbody>
 											</table>
 										</div>

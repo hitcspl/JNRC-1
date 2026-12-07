@@ -23,7 +23,26 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 | a PHP script and you can easily do that on your own.
 |
 */
-$config['base_url'] = 'http://localhost/JNRC/';
+// $config['base_url'] = 'http://localhost/JNRC/';
+
+// $protocol = 'http';
+
+// if (
+//     !empty($_SERVER['HTTP_X_FORWARDED_PROTO']) &&
+//     $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https'
+// ) {
+//     $protocol = 'https';
+// } elseif (
+//     !empty($_SERVER['HTTPS']) &&
+//     $_SERVER['HTTPS'] !== 'off'
+// ) {
+//     $protocol = 'https';
+// }
+
+// $config['base_url'] = $protocol . '://' .
+//     $_SERVER['HTTP_HOST'] . '/JNRC/';
+
+
 
 /*
 |--------------------------------------------------------------------------
@@ -100,7 +119,7 @@ $config['charset'] = 'UTF-8';
 | setting this variable to TRUE (boolean).  See the user guide for details.
 |
 */
-$config['enable_hooks'] = TRUE;
+$config['enable_hooks'] = FALSE;
 
 /*
 |--------------------------------------------------------------------------
@@ -223,7 +242,7 @@ $config['allow_get_array'] = TRUE;
 | your log files will fill up very fast.
 |
 */
-$config['log_threshold'] = 0;
+$config['log_threshold'] = 4;
 
 /*
 |--------------------------------------------------------------------------
@@ -392,11 +411,19 @@ $config['encryption_key'] = '';
 */
 $cookie_secure = !empty($_SERVER['HTTPS'])
 	&& strtolower((string) $_SERVER['HTTPS']) !== 'off';
+$session_save_path = (string) ini_get('session.save_path');
+$session_path_separator = strrpos($session_save_path, ';');
+if ($session_path_separator !== FALSE) {
+	$session_save_path = substr($session_save_path, $session_path_separator + 1);
+}
+if ($session_save_path === '') {
+	$session_save_path = sys_get_temp_dir();
+}
 
 $config['sess_driver']             = 'files';
 $config['sess_cookie_name']        = 'ci_session';
-$config['sess_expiration']         = 7200;
-$config['sess_save_path']          = sys_get_temp_dir();
+$config['sess_expiration']         = 600;
+$config['sess_save_path']          = $session_save_path;
 $config['sess_match_ip']           = FALSE;
 $config['sess_time_to_update']     = 300;
 $config['sess_regenerate_destroy'] = TRUE;

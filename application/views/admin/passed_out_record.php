@@ -93,16 +93,15 @@ $fields = array(
                         <h5>Attachments</h5>
                         <div class="table-responsive">
                             <table class="table table-striped">
-                                <thead><tr><th>Document</th><th>File</th><th>Size</th><th>Uploaded</th></tr></thead>
+                                <thead><tr><th>Document</th><th>File</th><th>Uploaded</th></tr></thead>
                                 <tbody>
                                 <?php if (empty($documents)): ?>
-                                    <tr><td colspan="4">No documents uploaded.</td></tr>
+                                    <tr><td colspan="3">No documents uploaded.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($documents as $document): ?>
                                         <tr>
                                             <td><?php echo html_escape(isset($document_fields[$document['document_type']]['label']) ? $document_fields[$document['document_type']]['label'] : $document['document_type']); ?></td>
                                             <td><a href="<?php echo base_url('admin/passed-out/document/' . (int) $record['id'] . '/' . (int) $document['id']); ?>"><?php echo html_escape($document['original_filename']); ?></a></td>
-                                            <td><?php echo number_format($document['file_size'] / 1048576, 2); ?> MB</td>
                                             <td><?php echo html_escape($document['uploaded_at']); ?></td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -123,7 +122,17 @@ $fields = array(
                             <?php echo form_close(); ?>
                         <?php elseif ($record['status'] === 'approved'): ?>
                             <div class="alert alert-success">Approved. The institution cannot edit this form.</div>
-                        <?php elseif (in_array($record['status'], array('rejected', 'revision_requested'), TRUE)): ?>
+                        <?php elseif ($record['status'] === 'rejected'): ?>
+                            <div class="alert alert-warning">Rejected. The institution may edit and resubmit this form. If the rejection was made in error, restore it to Submitted to review it again without waiting for the institution.</div>
+                            <h5>Restore for review</h5>
+                            <?php echo form_open('admin/passed-out/restore/' . (int) $record['id']); ?>
+                                <div class="form-group">
+                                    <label for="restore_remark">Restoration remark (required)</label>
+                                    <textarea class="form-control" id="restore_remark" name="restore_remark" maxlength="4000" rows="3" required></textarea>
+                                </div>
+                                <button class="btn btn-primary" type="submit" onclick="return confirm('Restore this rejected form to Submitted for review?');">Restore to Submitted</button>
+                            <?php echo form_close(); ?>
+                        <?php elseif ($record['status'] === 'revision_requested'): ?>
                             <div class="alert alert-warning">The institution may edit and resubmit this form.</div>
                         <?php else: ?>
                             <div class="alert alert-info">This form is a draft and has not been submitted for review.</div>

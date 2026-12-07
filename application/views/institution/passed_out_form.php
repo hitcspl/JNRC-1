@@ -255,7 +255,10 @@ foreach ($documents as $document) {
                                     <?php if ($existing_document): ?>
                                         <div class="mb-2">
                                             Existing file:
-                                            <a href="<?php echo base_url('institution/passed-out/document/' . (int) $record['id'] . '/' . (int) $existing_document['id']); ?>">
+                                            <?php $document_url = base_url('institution/passed-out/document/' . (int) $record['id'] . '/' . (int) $existing_document['id']); ?>
+                                            <a href="<?php echo html_escape($document_url . '?preview=1'); ?>" target="_blank" rel="noopener noreferrer">Preview</a>
+                                            |
+                                            <a href="<?php echo html_escape($document_url); ?>">
                                                 <?php echo html_escape($existing_document['original_filename']); ?>
                                             </a>
                                         </div>

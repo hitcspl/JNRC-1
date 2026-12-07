@@ -44,17 +44,12 @@ are required for submission.
 
 ### Internal Marks
 
-Admin configures an entry window and enables theory/practical assessment
-components with maximum and pass marks for a session/course. Institutions find
-eligible students by exam roll number or reference number and enter marks only
-for configured components. Attendance is Present or Absent; Absent has no
-numeric mark.
-
-Institutions may save drafts while the entry window is open. Final submission
-locks the marks immediately, even if the window remains open. Submission
-requires attendance/marks for every enabled component for every eligible
-student. Admin may edit marks with a reason or reopen the submission with a
-reason; institution resubmission locks it again.
+Admin configures maximum and pass marks for practical components only for a
+session/course. Institutions select subjects and enter practical marks
+alongside the student exam-form details. The server validates selected
+subjects and practical marks against the admin configuration. Marks are stored
+on the same `exam_form_tb` row as the student application so the existing
+session backup copy includes them.
 
 ## 2. Prepare to test
 
@@ -71,8 +66,8 @@ reason; institution resubmission locks it again.
   should have a reference, roll, session, course, institution, and selectable
   exam center.
 - [ ] For Internal Marks, choose an existing session/course with eligible exam
-  forms and assigned rolls. Prefer a small roster so final submission can be
-  completed.
+  forms or the current session. Configure marks before testing institution
+  exam-form submission.
 - [ ] For Passed-out Registration, prepare fake test data and safe PDF/JPEG/PNG
   files under 5 MB. Do not upload real identity documents.
 - [ ] Record test record IDs/references and statuses. Never record passwords,
@@ -93,7 +88,7 @@ Append these paths to the base URL. Panel navigation links may be used instead.
 | New Passed-out form | `institution/passed-out/new` |
 | Admin Internal Marks | `admin/internal-marks` |
 | Admin Internal Marks configuration | `admin/internal-marks/configure` |
-| Institution Internal Marks | `institution/internal-marks` |
+| Institution Exam Form | `fill_exam_form` |
 
 ### How to record a result
 
@@ -137,7 +132,7 @@ actions are available.
 1. While signed in, open action routes directly in the address bar, for
    example `admit_card_release`, `institution/passed-out/save`,
    `admin/passed-out/review/{record-id}`, or
-   `institution/internal-marks/save`.
+   `submit_exam_form` or `final_update_exam_form`.
 
 **Pass when:** a GET request does not execute the action and no data changes.
 
@@ -253,11 +248,14 @@ old QR is invalid.
 1. As an institution, select two released cards on the current page and
    choose **Download selected as ZIP**.
 2. Extract into a temporary test folder and open both PDFs.
-3. Repeat with no selection.
+3. Choose **Download all released as ZIP** and confirm cards from every page
+   for that institution are included.
+4. Repeat the selected-card download with no selection.
 
 **Pass when:** the ZIP contains exactly the selected cards with the correct
-applicants/QRs; empty selection is rejected. Bulk is limited to the selected
-cards on the current page (up to 100).
+applicants/QRs; the all-released ZIP contains only that institution's cards;
+empty selection is rejected. The selected-card ZIP remains limited to the
+current page (up to 100 cards).
 
 ### AD-13 — Invalid release inputs
 
@@ -448,178 +446,87 @@ remark; later edits do not erase earlier events.
 choices; existing record snapshots are unchanged. Do not delete a session
 that contains real or non-test submissions.
 
+### PO-20 — Admin restores a mistaken rejection
+
+1. As Admin, reject a Submitted test form with a test remark.
+2. Try restoring it without a remark, then restore it with a test remark.
+3. Confirm the form returns to Submitted and the standard review actions are
+   available without an institution edit or resubmission.
+4. Inspect History for the `rejected` to `submitted` transition and restoration
+   remark.
+
+**Pass when:** only rejected forms can be restored, a remark is required, and
+the restoration is recorded in history.
+
 ## 6. Module 5 — Internal Marks tests
 
-### IM-01 — Configure window and components
+### IM-01 — Configure assessment marks
 
 1. As Admin, open `admin/internal-marks/configure`.
-2. Choose an existing test session/course that matches the institution.
-3. Set start time in the past, end time in the future, and enable the window.
-4. Enable at least one Theory component and (if relevant) one Practical
-   component. Set a positive maximum and a pass mark between zero and maximum.
-5. Leave other components disabled and save; reopen the configuration.
+2. Select the current session and a course before any application exists.
+3. Configure practical maximum/pass marks for subjects and save.
+4. Reopen the configuration and confirm values persist.
 
-**Pass when:** configuration persists and the enabled/max/pass values shown
-are correct; disabled components do not appear in Institution entry.
+**Pass when:** the admin can configure a course/session before institutions
+submit forms, and the saved values are shown without setting an entry window.
 
-### IM-02 — Reject invalid configuration
+### IM-02 — Reject invalid assessment configuration
 
-Separately try no enabled components, zero/negative maximum, pass above
-maximum, more than two decimals, and a start time equal to/later than the end.
+Try enabling a component with zero/negative maximum, a pass mark above the
+maximum, or more than two decimal places. Also try disabling every component.
 
-**Pass when:** each invalid configuration is rejected and not saved.
+**Pass when:** invalid configuration is rejected and not saved.
 
-### IM-03 — Institution sees applicable windows
+### IM-03 — Load configured subjects in the exam form
 
-Sign in as an ANM/GNM institution and inspect its windows. If available, repeat
-with a different course-type institution.
+As an ANM/GNM institution, open `fill_exam_form`, choose a configured course,
+and then choose a course outside that institution's type through a controlled
+request.
 
-**Pass when:** windows match the institution course type; one institution
-cannot choose another institution's marks.
+**Pass when:** only that course's subjects and enabled components load, with
+their maximum/pass values; the server rejects the mismatched course.
 
-### IM-04 — Find student by roll number
+### IM-04 — Enter valid practical marks
 
-Open a test window, choose an eligible student from the roster, and find that
-student by exact assigned roll number.
+Select one subject with practical marks enabled. Enter zero, a normal value,
+and the configured maximum in separate test forms.
 
-**Pass when:** the correct exam-form details load and only configured
-components appear.
+**Pass when:** selected subjects and component marks are saved on the same
+exam-form record and appear in institution preview and Admin form review; no
+theory-mark input is shown.
 
-### IM-05 — Find student by reference number
+### IM-05 — Validate marks on the server
 
-Find the same eligible student by exact exam reference number.
+Try a negative mark, a value above the maximum, more than two decimal places,
+text, and a mark for a disabled component. Also alter the posted subject ID so
+it belongs to a different course.
 
-**Pass when:** the same student and configured components load.
+**Pass when:** every invalid value or subject/practical-component mismatch is rejected,
+even when client-side validation is bypassed.
 
-### IM-06 — Reject unmatched/ineligible student lookup
+### IM-06 — Reject duplicate subject selection
 
-Search a nonexistent identifier, another institution's identifier, and (if
-available) a form without an assigned roll.
+In a controlled request, post the same subject in two of the eight subject
+slots.
 
-**Pass when:** no unauthorized/ineligible details or marks form is loaded and
-the user sees a no-match message.
+**Pass when:** the form is rejected and no duplicate marks are stored.
 
-### IM-07 — Save draft and reopen it
+### IM-07 — Edit and preserve marks
 
-During the open window, enter valid marks for one or more enabled components
-for one eligible test student; choose **Save Draft**; reopen the student.
+Open an editable current-session test form, update valid marks, and preview it.
+Then try a value above the configured maximum.
 
-**Pass when:** the saved attendance/marks persist; status remains Draft and
-the institution may continue editing.
+**Pass when:** valid marks persist, invalid values are rejected, and editing
+does not silently clear or change other subject marks.
 
-### IM-08 — Marks boundaries and precision
+### IM-08 — Backup includes exam marks
 
-In separate attempts, enter 0, a normal value, maximum, and a valid two-decimal
-mark. Also try negative, above maximum, more than two decimal places, text,
-and blank while Present.
+In an isolated database, use the existing backup action to copy a test
+`exam_form_tb` row into its dated backup table.
 
-**Pass when:** valid values save; invalid values are rejected and do not
-replace valid saved marks.
-
-### IM-09 — Present and Absent rules
-
-Save Present with a valid mark and Absent with a blank mark. Then try Absent
-with a numeric mark.
-
-**Pass when:** valid Present/Absent values persist; Absent plus a number is
-rejected.
-
-### IM-10 — Only configured components are accepted
-
-Confirm disabled components are not shown. In a controlled local request
-test, try posting an unconfigured assessment ID.
-
-**Pass when:** the server refuses unconfigured components, even if manually
-posted.
-
-### IM-11 — Incomplete final submission remains a draft
-
-Final submission checks **all eligible students**, not only the currently
-open student. Leave at least one enabled component/student unfinished, then
-choose **Submit All & Lock**.
-
-**Pass when:** submission is rejected with an incomplete-entry message; it
-does not become Submitted and remains editable.
-
-### IM-12 — Complete final submission locks immediately
-
-1. Fill every enabled component for every eligible student in the test
-   session/course (Present with a valid mark or Absent with no mark).
-2. Choose **Submit All & Lock** and confirm.
-3. Check Admin status and reopen Institution entry while the window is still
-   open.
-
-**Pass when:** status is Submitted and Institution editing is blocked
-immediately, independent of remaining window time.
-
-### IM-13 — Window start/end and Admin close control
-
-Use a disposable test window and restore its settings after the test:
-
-1. Set a future start and try a draft before it starts.
-2. Set start in the past/end in the future and try a draft.
-3. Set the end in the past and try a draft.
-4. Set dates in range but turn off **Allow institution entry during this
-   window** and try a draft.
-
-**Pass when:** drafts are blocked before start, after end, or when Admin
-closes the window; they are allowed only while enabled and in range. Restore
-the original dates/open setting.
-
-### IM-14 — Admin filters and review
-
-As Admin, filter `admin/internal-marks` by session, course, institution, and
-status; combine filters; open **Review** on a test submission.
-
-**Pass when:** results match filters and review shows the correct
-institution/student/components and audit history.
-
-### IM-15 — Admin edit requires reason and audits changes
-
-Try changing a test mark without a reason, then with a reason and valid mark.
-Inspect the audit history.
-
-**Pass when:** missing reason is rejected; valid change is saved; history
-shows the reason and previous/new values.
-
-### IM-16 — Admin reopen and institution resubmission
-
-1. Reopen a Submitted test record without a reason, then with a reason.
-2. As the institution, edit and save a mark; complete and resubmit.
-3. Inspect Admin status and history.
-
-**Pass when:** missing reason is rejected; valid reason changes state to
-Reopened and permits correction, even outside the normal window; resubmission
-locks it again and history records each action.
-
-### IM-17 — Excel-compatible CSV export
-
-As Admin, export internal marks with session/course/institution/status
-filters. Open the CSV in Excel or LibreOffice and compare sample rows with
-the review page.
-
-**Pass when:** it opens as CSV, has expected columns, honors selected filters,
-and reports the same attendance and marks as the saved records. This is CSV,
-not native `.xlsx`.
-
-### IM-18 — Assessment definitions lock after marks exist
-
-On a test context with saved marks, try changing enabled components,
-maximums, or pass marks. Separately change window dates/open state.
-
-**Pass when:** assessment changes that would invalidate existing marks are
-refused; allowed window date/availability changes persist.
-
-### IM-19 — Admin default and all-status view
-
-1. Open `admin/internal-marks` without a status filter.
-2. Check which statuses appear by default.
-3. Select **All statuses** and then filter separately for Draft, Submitted,
-   and Reopened test submissions.
-
-**Pass when:** the default list is Submitted; explicit All statuses shows
-the other matching states; each individual status filter returns only that
-state.
+**Pass when:** the backup table contains the subject IDs and practical marks
+along with the rest of the exam-form row. Do not run the truncating
+backup action against production data.
 
 ## 7. Data safety and cleanup
 
@@ -630,8 +537,8 @@ state.
   links are invalid.
 - [ ] After Passed-out tests, note test record IDs and final statuses; clean
   them only under the test-data policy.
-- [ ] After Internal Marks tests, restore any changed window dates/open
-  setting. Remove test submissions only under the test-data policy.
+- [ ] After Internal Marks tests, remove test forms only under the
+  test-data policy. Do not run the truncating backup action against production.
 - [ ] Remove downloaded PDFs, ZIPs, XLSX/CSV exports, and extracted test
   documents from shared folders.
 - [ ] Never include passwords, real Aadhaar numbers, QR tokens, or real
@@ -650,7 +557,7 @@ Record one result per test (or each individual ID in a range). Use **Pass**,
 | SH-04 | | | | | |
 | AD-01 to AD-13 | | | | | |
 | PO-01 to PO-19 | | | | | |
-| IM-01 to IM-19 | | | | | |
+| IM-01 to IM-21 | | | | | |
 
 ## 9. Related implementation files
 
@@ -677,19 +584,20 @@ Record one result per test (or each individual ID in a range). Use **Pass**,
 - [Registration migration](./database/migrations/202611030001_create_passed_out_registration_tables.sql)
 - [Academic/documents migration](./database/migrations/202611030002_add_passed_out_academics_documents.sql)
 - [Passing-month migration](./database/migrations/202611030003_change_passing_date_to_month.sql)
+- [Rejected-record restore migration](./database/migrations/202611250001_add_passed_out_restore_audit_action.sql)
 - [Private document storage](./application/storage/)
 
 ### Internal Marks
 
 - [Controller](./application/controllers/Internal_marks.php)
 - [Model](./application/models/Internal_marks_model.php)
-- [Admin list/review filters](./application/views/admin/internal_marks.php)
+- [Institution exam form](./application/views/institution/student_exam_form.php)
+- [Institution exam-form editor](./application/views/institution/view_student_exam_form.php)
+- [Admin exam-form review](./application/views/admin/admin_view_exam_detail.php)
 - [Admin configuration list](./application/views/admin/internal_marks_configure.php)
 - [Admin configuration editor](./application/views/admin/internal_marks_configure_window.php)
-- [Admin submission review](./application/views/admin/internal_marks_submission.php)
-- [Institution window list](./application/views/institution/internal_marks.php)
-- [Institution entry form](./application/views/institution/internal_marks_entry.php)
 - [Internal Marks migration](./database/migrations/202611090001_create_internal_marks_tables.sql)
+- [Inline exam marks migration](./database/migrations/202612040001_add_inline_exam_marks.sql)
 
 ### Shared routing
 

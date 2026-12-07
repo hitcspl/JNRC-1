@@ -34,3 +34,4 @@ user_guide_src/cilexer/pycilexer.egg-info/*
 uploads/exam_form/*
 
 *.sql
+!database/migrations/202612040001_add_inline_exam_marks.sql

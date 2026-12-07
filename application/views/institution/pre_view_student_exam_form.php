@@ -150,31 +150,15 @@
 									<h4 class="text-danger" style="font-weight: 800;">I WISH TO BE EXAMINED IN THE FOLLOWING SUBJECTS :-</h4><hr>
 									<div class="material-datatables table-responsive">
 										<table class="table table-striped table-bordered" style="width: 100%">
+											<thead><tr><th>No.</th><th>Subject</th><th>Practical marks</th></tr></thead>
 											<tbody>
-												<tr>
-													<td>A.</td>
-													<td><?php echo $key['sub_1'];?></td>
-													<td>B.</td>
-													<td><?php echo $key['sub_2'];?></td>
-												</tr>
-												<tr>
-													<td>C.</td>
-													<td><?php echo $key['sub_3'];?></td>
-													<td>D.</td>
-													<td><?php echo $key['sub_4'];?></td>
-												</tr>
-												<tr>
-													<td>E.</td>
-													<td><?php echo $key['sub_5'];?></td>
-													<td>F.</td>
-													<td><?php echo $key['sub_6'];?></td>
-												</tr>
-												<tr>
-													<td>G.</td>
-													<td><?php echo $key['sub_7'];?></td>
-													<td>H.</td>
-													<td><?php echo $key['sub_8'];?></td>
-												</tr>
+												<?php for ($slot = 1; $slot <= 8; $slot++): $subject_field = 'sub_' . $slot; ?>
+													<tr>
+														<td><?php echo chr(64 + $slot); ?>.</td>
+														<td><?php echo html_escape($key[$subject_field]); ?></td>
+														<td><?php echo isset($key[$subject_field . '_practical_marks']) ? html_escape($key[$subject_field . '_practical_marks']) : ''; ?></td>
+													</tr>
+												<?php endfor; ?>
 											</tbody>
 										</table>						
 									</div>

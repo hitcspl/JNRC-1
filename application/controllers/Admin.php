@@ -18,23 +18,36 @@ class Admin extends CI_Controller
 		if($_SESSION['role_admin']=='admin')
 		{
 			
-			$current_date=date('d/m/Y');
-			
 			$session = $this->Admin_model->Get_Affected_Details('batch_session_tb');
-			$id=$session[0]['id'];
-			$batch_session=$session[0]['current_session'];
-			$form_close=$session[0]['form_close'];					
-			if($current_date==$form_close)	
-			{
-				$data = array('status' =>'Expired');	
-				$this->Admin_model->Update_Status_Data('batch_session_tb',$data,'id',$id);
-			}
-			
-			$form_open=$session[0]['form_open'];	
-			if($current_date==$form_open)	
-			{
-				$data = array('status' =>'Active');	
-				$this->Admin_model->Update_Status_Data('batch_session_tb',$data,'id',$id);
+			$current_date = date('d/m/Y');
+			if (!empty($session)) {
+				$current_session = $session[0];
+				$open = $this->parse_exam_session_boundary(
+					$current_session['form_open'],
+					isset($current_session['form_open_time']) ? $current_session['form_open_time'] : '00:00:00'
+				);
+				$close = $this->parse_exam_session_boundary(
+					$current_session['form_close'],
+					isset($current_session['form_close_time']) ? $current_session['form_close_time'] : '23:59:59'
+				);
+				if ($open && $close) {
+					$now = new DateTime('now', new DateTimeZone('Asia/Kolkata'));
+					if ($now >= $close && $current_session['status'] !== 'Expired') {
+						$this->Admin_model->Update_Status_Data(
+							'batch_session_tb',
+							array('status' => 'Expired'),
+							'id',
+							$current_session['id']
+						);
+					} elseif ($now >= $open && $now < $close && $current_session['status'] !== 'Active') {
+						$this->Admin_model->Update_Status_Data(
+							'batch_session_tb',
+							array('status' => 'Active'),
+							'id',
+							$current_session['id']
+						);
+					}
+				}
 			}
 			
 			$data['college_list'] = $this->Admin_model->Get_Affected_Details('college_list');
@@ -155,11 +168,31 @@ $data['exam_form'] = count($exam_form);
 	{
 		if($_SESSION['role_admin']=='admin')
 		{
-			$id = $this->input->post('edit_id');			
+			$id = $this->input->post('edit_id');
+			$open_date = $this->input->post('open_date', TRUE);
+			$close_date = $this->input->post('close_date', TRUE);
+			$open_time = $this->input->post('open_time', TRUE);
+			$close_time = $this->input->post('close_time', TRUE);
+			$open_date = is_string($open_date) ? trim($open_date) : '';
+			$close_date = is_string($close_date) ? trim($close_date) : '';
+			$open_time = is_string($open_time) ? trim($open_time) : '';
+			$close_time = is_string($close_time) ? trim($close_time) : '';
+			$open_time = $this->normalize_exam_session_time($open_time);
+			$close_time = $this->normalize_exam_session_time($close_time);
+			$open = $this->parse_exam_session_boundary($open_date, $open_time);
+			$close = $this->parse_exam_session_boundary($close_date, $close_time);
+			if (!$open || !$close || $close <= $open) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = 'Enter valid opening and closing date-times; closing must be after opening.';
+				redirect($_SERVER['HTTP_REFERER']);
+				return;
+			}
 			$data = array(
 				'current_session' => $this->input->post('session'),
-				'form_open' => $this->input->post('open_date'),
-				'form_close' => $this->input->post('close_date'),
+				'form_open' => $open_date,
+				'form_open_time' => $open_time,
+				'form_close' => $close_date,
+				'form_close_time' => $close_time,
 				'status' => $this->input->post('status')
 			);			
 			$check_update = $this->Admin_model->Update_Notification_Data('batch_session_tb',$data,$id);
@@ -182,6 +215,40 @@ $data['exam_form'] = count($exam_form);
 			redirect('adminjnrc','refresh');
 		} 
 		
+	}
+
+	private function normalize_exam_session_time($time)
+	{
+		if (preg_match('/\A\d{2}:\d{2}\z/', $time)) {
+			return $time . ':00';
+		}
+		return $time;
+	}
+
+	private function parse_exam_session_boundary($date, $time)
+	{
+		if (
+			!is_string($date)
+			|| !preg_match('/\A\d{2}\/\d{2}\/\d{4}\z/', $date)
+			|| !is_string($time)
+			|| !preg_match('/\A\d{2}:\d{2}:\d{2}\z/', $time)
+		) {
+			return NULL;
+		}
+		$boundary = DateTime::createFromFormat(
+			'!d/m/Y H:i:s',
+			$date . ' ' . $time,
+			new DateTimeZone('Asia/Kolkata')
+		);
+		$errors = DateTime::getLastErrors();
+		if (
+			$boundary === FALSE
+			|| ($errors !== FALSE && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+			|| $boundary->format('d/m/Y H:i:s') !== $date . ' ' . $time
+		) {
+			return NULL;
+		}
+		return $boundary;
 	}
 	
 	public function generate_rollno_session()
@@ -376,6 +443,12 @@ $data['exam_form'] = count($exam_form);
 				$data['title'] = "Examination Form  Lists";					
 				$data['card_title'] = "Last 100 Form Detail";					
 			}
+
+			$this->load->model('Internal_marks_model');
+			$assessment_session = !empty($batch_session) ? $batch_session : $session;
+			$practical_data = $this->get_admin_exam_list_practical_data($data['row'], $assessment_session);
+			$data['practical_subject_columns'] = $practical_data['columns'];
+			$data['practical_marks_by_record'] = $practical_data['marks_by_record'];
 			
 			$data['centers'] = $this->db->get('center_tb')->result();
 			
@@ -692,6 +765,14 @@ public function get_admit_course()
 		{
 			$data['title'] = "Exam Form Detail";
 			$data['row'] = $this->Admin_model->Get_data_exam($id);
+			if (empty($data['row'])) {
+				show_404();
+				return;
+			}
+			$this->load->model('Internal_marks_model');
+			$mark_context = $this->get_admin_exam_practical_mark_context($data['row'][0]);
+			$data['configured_subjects'] = $mark_context['subjects'];
+			$data['configured_subject_ids_by_slot'] = $mark_context['subject_ids_by_slot'];
 			$this->load->view('admin/include/header',$data);
 			$this->load->view('admin/include/sidebar');
 			$this->load->view('admin/admin_edit_exam_detail');
@@ -727,7 +808,24 @@ public function get_admit_course()
 				$id =$this->input->post('update_id');
 				
 				$session = $this->Admin_model->Get_Ref_Affected_Details('exam_form_tb',$id);
-				$ref_no=$session[0]['ref_no'];			
+				if (empty($session)) {
+					show_404();
+					return;
+				}
+				$existing_record = $session[0];
+				$this->load->model('Internal_marks_model');
+				$mark_context = $this->get_admin_exam_practical_mark_context($existing_record);
+				$practical_mark_update = $this->validate_admin_exam_practical_marks(
+					$existing_record,
+					$mark_context
+				);
+				if (!$practical_mark_update['ok']) {
+					$_SESSION['msg'] = 'warning';
+					$_SESSION['errmsg'] = $practical_mark_update['error'];
+					redirect($_SERVER['HTTP_REFERER']);
+					return;
+				}
+				$ref_no=$existing_record['ref_no'];
 				$config['upload_path'] = 'uploads/exam_form/'.$ref_no; 
 				$config['allowed_types'] = 'jpg|png|jpeg|pdf';
 				$config['max_size'] = '1024000';
@@ -860,14 +958,14 @@ public function get_admit_course()
 				'marks_4'		=> $this->input->post('marks_4'),
 				'school_4'		=> $this->input->post('school_4'),
 
-				'sub_1'		=> $this->input->post('sub_1'),
-				'sub_2'		=> $this->input->post('sub_2'),
-				'sub_3'		=> $this->input->post('sub_3'),
-				'sub_4'		=> $this->input->post('sub_4'),
-				'sub_5'		=> $this->input->post('sub_5'),
-				'sub_6'		=> $this->input->post('sub_6'),
-				'sub_7'		=> $this->input->post('sub_7'),
-				'sub_8'		=> $this->input->post('sub_8'),
+				'sub_1'		=> $existing_record['sub_1'],
+				'sub_2'		=> $existing_record['sub_2'],
+				'sub_3'		=> $existing_record['sub_3'],
+				'sub_4'		=> $existing_record['sub_4'],
+				'sub_5'		=> $existing_record['sub_5'],
+				'sub_6'		=> $existing_record['sub_6'],
+				'sub_7'		=> $existing_record['sub_7'],
+				'sub_8'		=> $existing_record['sub_8'],
 									
 				'resitter_status'	=> $this->input->post('resitter_status'),
 				'no_times'			=> $this->input->post('no_times'),
@@ -940,6 +1038,11 @@ public function get_admit_course()
 				
 				
 				$data1 = array_map('ucwords', $input_data);
+				for ($slot = 1; $slot <= 8; $slot++) {
+					$subject_field = 'sub_' . $slot;
+					$data1[$subject_field] = $existing_record[$subject_field];
+				}
+				$data1 = array_merge($data1, $practical_mark_update['data']);
 				// file uploading here...
 				$data2=array(
 				'img1'		=> $candidate,
@@ -969,6 +1072,172 @@ public function get_admit_course()
 			$_SESSION['role_admin']='';
 			redirect('adminjnrc','refresh');
 		} 
+	}
+
+	private function get_admin_exam_practical_mark_context($record)
+	{
+		$session_rows = $this->Admin_model->Get_Affected_Details('batch_session_tb');
+		$record_session = isset($record['batch_session']) ? $record['batch_session'] : '';
+		$current_session = !empty($session_rows[0]['current_session'])
+			? $session_rows[0]['current_session']
+			: $record_session;
+		$is_historical_form = $record_session !== $current_session;
+		$assessment_session = $is_historical_form ? $current_session : $record_session;
+		$course = isset($record['course']) ? $record['course'] : '';
+		$subjects = $assessment_session !== '' && $course !== ''
+			? $this->Internal_marks_model->get_assessment_catalog($assessment_session, $course)
+			: array();
+		$subjects_by_id = array();
+		foreach ($subjects as $subject) {
+			$subjects_by_id[(int) $subject['id']] = $subject;
+		}
+
+		$subject_ids_by_slot = array();
+		for ($slot = 1; $slot <= 8; $slot++) {
+			$subject_field = 'sub_' . $slot;
+			$id_field = $subject_field . '_subject_id';
+			$subject_id = isset($record[$id_field]) ? (int) $record[$id_field] : 0;
+			if ($subject_id < 1 && !empty($record[$subject_field])) {
+				$legacy_name = $this->Internal_marks_model->normalize_exam_subject_name($record[$subject_field]);
+				$matches = array();
+				foreach ($subjects as $subject) {
+					if (
+						$legacy_name !== ''
+						&& $legacy_name === $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name'])
+					) {
+						$matches[] = (int) $subject['id'];
+					}
+				}
+				if (count($matches) === 1) {
+					$subject_id = $matches[0];
+				}
+			}
+			if ($subject_id > 0) {
+				$subject_ids_by_slot[$slot] = $subject_id;
+			}
+		}
+
+		return array(
+			'subjects' => $subjects,
+			'subjects_by_id' => $subjects_by_id,
+			'subject_ids_by_slot' => $subject_ids_by_slot
+		);
+	}
+
+	private function get_admin_exam_list_practical_data($rows, $session)
+	{
+		$courses = array();
+		foreach ($rows as $record) {
+			$course = isset($record['course']) ? trim((string) $record['course']) : '';
+			if ($course !== '') {
+				$courses[strtolower($course)] = $course;
+			}
+		}
+
+		$columns = array();
+		foreach ($courses as $course_key => $course) {
+			$subjects = $this->Internal_marks_model->get_enabled_practical_subjects($session, $course);
+			foreach ($subjects as $subject) {
+				$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
+				if ($subject_key === '') {
+					continue;
+				}
+				$column_key = $course_key . '|' . $subject_key;
+				if (!isset($columns[$column_key])) {
+					$columns[$column_key] = array(
+						'course' => $course,
+						'subject_name' => $subject['subject_name']
+					);
+				}
+			}
+		}
+
+		$include_course = count($courses) > 1;
+		foreach ($columns as $column_key => $column) {
+			$columns[$column_key]['header'] = $include_course
+				? $column['course'] . ' - ' . $column['subject_name']
+				: $column['subject_name'];
+		}
+
+		$marks_by_record = array();
+		foreach ($rows as $record) {
+			if (empty($record['id'])) {
+				continue;
+			}
+			$course_key = isset($record['course']) ? strtolower(trim((string) $record['course'])) : '';
+			$record_marks = array();
+			for ($slot = 1; $slot <= 8; $slot++) {
+				$subject_field = 'sub_' . $slot;
+				$mark_field = $subject_field . '_practical_marks';
+				$subject = isset($record[$subject_field]) ? trim((string) $record[$subject_field]) : '';
+				$mark = isset($record[$mark_field]) ? trim((string) $record[$mark_field]) : '';
+				if ($subject === '') {
+					continue;
+				}
+				$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject);
+				$column_key = $course_key . '|' . $subject_key;
+				if (isset($columns[$column_key])) {
+					$record_marks[$column_key] = $mark;
+				}
+			}
+			$marks_by_record[$record['id']] = $record_marks;
+		}
+
+		return array('columns' => $columns, 'marks_by_record' => $marks_by_record);
+	}
+
+	private function validate_admin_exam_practical_marks($record, $mark_context)
+	{
+		$data = array();
+		for ($slot = 1; $slot <= 8; $slot++) {
+			$subject_field = 'sub_' . $slot;
+			$mark_field = $subject_field . '_practical_marks';
+			$id_field = $subject_field . '_subject_id';
+			$subject_name = isset($record[$subject_field]) ? trim((string) $record[$subject_field]) : '';
+			if ($subject_name === '') {
+				$data[$mark_field] = NULL;
+				continue;
+			}
+
+			$raw_mark = $this->input->post($mark_field, TRUE);
+			if (!is_scalar($raw_mark)) {
+				return array('ok' => FALSE, 'error' => 'Enter valid practical marks for ' . $subject_name . '.');
+			}
+			$raw_mark = trim((string) $raw_mark);
+			if ($raw_mark === '') {
+				$data[$mark_field] = NULL;
+				continue;
+			}
+			if (!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)) {
+				return array('ok' => FALSE, 'error' => 'Enter valid practical marks for ' . $subject_name . '.');
+			}
+
+			$subject_id = isset($mark_context['subject_ids_by_slot'][$slot])
+				? $mark_context['subject_ids_by_slot'][$slot]
+				: 0;
+			$practical_config = $subject_id > 0
+				&& isset($mark_context['subjects_by_id'][$subject_id]['components']['practical'])
+				&& (int) $mark_context['subjects_by_id'][$subject_id]['components']['practical']['is_enabled'] === 1
+				? $mark_context['subjects_by_id'][$subject_id]['components']['practical']
+				: NULL;
+			$maximum = $practical_config ? (float) $practical_config['max_marks'] : 99999.99;
+			if ((float) $raw_mark > $maximum) {
+				$limit = $practical_config
+					? $practical_config['max_marks']
+					: 'the database storage limit of 99999.99';
+				return array(
+					'ok' => FALSE,
+					'error' => 'Practical marks for ' . $subject_name . ' cannot exceed ' . $limit . '.'
+				);
+			}
+
+			$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
+			if ($subject_id > 0) {
+				$data[$id_field] = $subject_id;
+			}
+		}
+
+		return array('ok' => TRUE, 'data' => $data, 'error' => '');
 	}
 	
 	

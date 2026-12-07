@@ -106,7 +106,12 @@ $fields = array(
                                     <?php foreach ($documents as $document): ?>
                                         <tr>
                                             <td><?php echo html_escape(isset($document_fields[$document['document_type']]['label']) ? $document_fields[$document['document_type']]['label'] : $document['document_type']); ?></td>
-                                            <td><a href="<?php echo base_url('institution/passed-out/document/' . (int) $record['id'] . '/' . (int) $document['id']); ?>"><?php echo html_escape($document['original_filename']); ?></a></td>
+                                            <?php $document_url = base_url('institution/passed-out/document/' . (int) $record['id'] . '/' . (int) $document['id']); ?>
+                                            <td>
+                                                <a href="<?php echo html_escape($document_url . '?preview=1'); ?>" target="_blank" rel="noopener noreferrer">Preview</a>
+                                                <span> | </span>
+                                                <a href="<?php echo html_escape($document_url); ?>"><?php echo html_escape($document['original_filename']); ?></a>
+                                            </td>
                                             <td><?php echo html_escape($document['uploaded_at']); ?></td>
                                         </tr>
                                     <?php endforeach; ?>

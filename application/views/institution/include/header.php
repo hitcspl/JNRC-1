@@ -131,12 +131,6 @@ if($this->session->userdata('school_code')==null || $this->session->userdata('lo
 								<span class="sidebar-normal">How To Fill Exam Form</span>
 							</a>
 						</li>
-						<li class="nav-item ">
-							<a class="nav-link" href="<?php echo base_url('institution/internal-marks'); ?>">
-								<i class="material-icons">edit_note</i>
-								<span class="sidebar-normal">Internal Marks</span>
-							</a>
-						</li>
 					</ul>
 				</div>
 			</li>
