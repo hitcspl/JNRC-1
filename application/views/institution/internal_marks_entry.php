@@ -7,7 +7,7 @@
                 <?php endif; ?>
                 <div class="card">
                     <div class="card-header card-header-primary">
-                        <h4 class="card-title">Enter Internal Marks</h4>
+                        <h4 class="card-title"><?php echo $context['course'] === '3rd Year GNM' ? 'Enter Practical &amp; Internship Marks' : 'Enter Practical Marks'; ?></h4>
                         <p class="card-category"><?php echo html_escape($context['course'] . ' — ' . $context['session_label']); ?> · <?php echo html_escape($institution['school_name']); ?></p>
                     </div>
                     <div class="card-body">
@@ -92,66 +92,86 @@
                             <h5>Configured subject components</h5>
                             <p class="text-muted">Only components enabled by JNRC for this session and course are listed.</p>
                             <?php
-                            $subject_rowspans = array();
+                            $available_components = array();
                             foreach ($assessments as $assessment) {
-                                $subject_id = (int) $assessment['subject_id'];
-                                $subject_rowspans[$subject_id] = isset($subject_rowspans[$subject_id])
-                                    ? $subject_rowspans[$subject_id] + 1
-                                    : 1;
+                                $available_components[$assessment['component']] = TRUE;
                             }
-                            $rendered_subjects = array();
+                            $mark_sections = array(
+                                array(
+                                    'title' => 'Practical Marks',
+                                    'description' => '',
+                                    'components' => array('practical')
+                                ),
+                                array(
+                                    'title' => 'Internship Marks',
+                                    'description' => 'Enter both theory and term marks for each configured internship subject.',
+                                    'components' => array('theory', 'internship')
+                                )
+                            );
                             ?>
                             <?php echo form_open('institution/internal-marks/save'); ?>
                                 <input type="hidden" name="session" value="<?php echo html_escape($context['session_label']); ?>">
                                 <input type="hidden" name="course" value="<?php echo html_escape($context['course']); ?>">
                                 <input type="hidden" name="student_id" value="<?php echo (int) $student['id']; ?>">
                                 <input type="hidden" name="student_identifier" value="<?php echo html_escape($student_identifier); ?>">
-                                <div class="table-responsive">
-                                    <table class="table table-bordered table-sm">
-                                        <thead>
-                                            <tr>
-                                                <th>Subject</th>
-                                                <th>Component</th>
-                                                <th>Attendance</th>
-                                                <th>Maximum</th>
-                                                <th>Pass mark</th>
-                                                <th>Marks obtained</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                        <?php foreach ($assessments as $assessment): ?>
-                                            <?php
-                                            $assessment_id = (int) $assessment['id'];
-                                            $subject_id = (int) $assessment['subject_id'];
-                                            $entry = isset($entries[$assessment_id]) ? $entries[$assessment_id] : NULL;
-                                            ?>
-                                            <tr>
-                                                <?php if (!isset($rendered_subjects[$subject_id])): ?>
-                                                    <th rowspan="<?php echo (int) $subject_rowspans[$subject_id]; ?>" style="vertical-align: middle;">
-                                                        <?php echo html_escape($assessment['subject_code'] . ' — ' . $assessment['subject_name_snapshot']); ?>
-                                                    </th>
-                                                    <?php $rendered_subjects[$subject_id] = TRUE; ?>
-                                                <?php endif; ?>
-                                                <td><?php echo html_escape(ucfirst($assessment['component'])); ?></td>
-                                                <td>
-                                                    <select class="form-control" name="attendance_status[<?php echo $assessment_id; ?>]" <?php echo !$institution_edit_allowed ? 'disabled' : ''; ?>>
-                                                        <?php if (!$entry): ?>
-                                                            <option value="clear" selected>Not entered</option>
-                                                        <?php endif; ?>
-                                                        <option value="present" <?php echo $entry && $entry['attendance_status'] === 'present' ? 'selected' : ''; ?>>Present</option>
-                                                        <option value="absent" <?php echo $entry && $entry['attendance_status'] === 'absent' ? 'selected' : ''; ?>>Absent</option>
-                                                    </select>
-                                                </td>
-                                                <td><?php echo number_format((float) $assessment['max_marks'], 2); ?></td>
-                                                <td><?php echo number_format((float) $assessment['pass_marks'], 2); ?></td>
-                                                <td>
-                                                    <input class="form-control" type="number" min="0" max="<?php echo html_escape($assessment['max_marks']); ?>" step="0.01" name="marks[<?php echo $assessment_id; ?>]" value="<?php echo $entry && $entry['marks_obtained'] !== NULL ? html_escape($entry['marks_obtained']) : ''; ?>" <?php echo !$institution_edit_allowed ? 'disabled' : ''; ?>>
-                                                </td>
-                                            </tr>
+                                <?php foreach ($mark_sections as $section): ?>
+                                    <?php
+                                    $section_components = array_values(array_filter($section['components'], function ($component) use ($available_components) {
+                                        return isset($available_components[$component]);
+                                    }));
+                                    if (empty($section_components)) { continue; }
+                                    ?>
+                                    <section class="mb-4">
+                                        <h4><?php echo html_escape($section['title']); ?></h4>
+                                        <?php if ($section['description'] !== ''): ?>
+                                            <p class="text-muted"><?php echo html_escape($section['description']); ?></p>
+                                        <?php endif; ?>
+                                        <?php foreach ($section_components as $component): ?>
+                                            <?php if ($component === 'theory' || $component === 'internship'): ?>
+                                                <h5><?php echo $component === 'theory' ? 'Theory Marks' : 'Term Marks'; ?></h5>
+                                            <?php endif; ?>
+                                            <div class="table-responsive mb-4">
+                                                <table class="table table-bordered table-sm">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Subject</th>
+                                                            <th>Attendance</th>
+                                                            <th>Maximum</th>
+                                                            <th>Pass mark</th>
+                                                            <th>Marks obtained</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                    <?php foreach ($assessments as $assessment): ?>
+                                                        <?php if ($assessment['component'] !== $component) { continue; } ?>
+                                                        <?php
+                                                        $assessment_id = (int) $assessment['id'];
+                                                        $entry = isset($entries[$assessment_id]) ? $entries[$assessment_id] : NULL;
+                                                        ?>
+                                                        <tr>
+                                                            <td><?php echo html_escape($assessment['subject_code'] . ' — ' . $assessment['subject_name_snapshot']); ?></td>
+                                                            <td>
+                                                                <select class="form-control" name="attendance_status[<?php echo $assessment_id; ?>]" <?php echo !$institution_edit_allowed ? 'disabled' : ''; ?>>
+                                                                    <?php if (!$entry): ?>
+                                                                        <option value="clear" selected>Not entered</option>
+                                                                    <?php endif; ?>
+                                                                    <option value="present" <?php echo $entry && $entry['attendance_status'] === 'present' ? 'selected' : ''; ?>>Present</option>
+                                                                    <option value="absent" <?php echo $entry && $entry['attendance_status'] === 'absent' ? 'selected' : ''; ?>>Absent</option>
+                                                                </select>
+                                                            </td>
+                                                            <td><?php echo number_format((float) $assessment['max_marks'], 2); ?></td>
+                                                            <td><?php echo number_format((float) $assessment['pass_marks'], 2); ?></td>
+                                                            <td>
+                                                                <input class="form-control" type="number" min="0" max="<?php echo html_escape($assessment['max_marks']); ?>" step="0.01" name="marks[<?php echo $assessment_id; ?>]" value="<?php echo $entry && $entry['marks_obtained'] !== NULL ? html_escape($entry['marks_obtained']) : ''; ?>" <?php echo !$institution_edit_allowed ? 'disabled' : ''; ?>>
+                                                            </td>
+                                                        </tr>
+                                                    <?php endforeach; ?>
+                                                    </tbody>
+                                                </table>
+                                            </div>
                                         <?php endforeach; ?>
-                                        </tbody>
-                                    </table>
-                                </div>
+                                    </section>
+                                <?php endforeach; ?>
                                 <?php if ($institution_edit_allowed): ?>
                                     <button class="btn btn-secondary" type="submit" name="action" value="draft">Save This Student’s Draft</button>
                                     <button class="btn btn-success" type="submit" name="action" value="submit" onclick="return confirm('Save this student’s entries and submit all marks for the institution? Every eligible student must have every configured component marked Present or Absent. If anything is incomplete, the entries will remain editable as a draft.');">Save Student &amp; Submit All Marks</button>

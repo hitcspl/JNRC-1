@@ -30,7 +30,7 @@ class Internal_marks extends CI_Controller
 
         $session = $this->Internal_marks_model->get_current_exam_session();
         $data = array(
-            'title' => 'Internal Marks Configuration',
+            'title' => 'Practical Marks Configuration',
             'session' => $session,
             'courses' => $this->Internal_marks_model->get_admin_courses(),
             'configured_contexts' => $session !== ''
@@ -60,7 +60,7 @@ class Internal_marks extends CI_Controller
         }
 
         $data = array(
-            'title' => 'Configure Internal Marks',
+            'title' => 'Configure Practical Marks',
             'session' => $session,
             'course' => $course,
             'subjects' => $this->Internal_marks_model->get_assessment_catalog($session, $course),
@@ -99,47 +99,48 @@ class Internal_marks extends CI_Controller
         $assessments = array();
         $enabled_count = 0;
         foreach ($catalog as $subject) {
-            $component = 'practical';
             $subject_id = (int) $subject['id'];
-            $posted = isset($posted_assessments[$subject_id][$component])
-                && is_array($posted_assessments[$subject_id][$component])
-                ? $posted_assessments[$subject_id][$component]
-                : array();
-            $enabled = isset($posted['enabled']) && (string) $posted['enabled'] === '1';
-            $max_marks = isset($posted['max_marks']) && is_scalar($posted['max_marks'])
-                ? trim((string) $posted['max_marks'])
-                : '';
-            $pass_marks = isset($posted['pass_marks']) && is_scalar($posted['pass_marks'])
-                ? trim((string) $posted['pass_marks'])
-                : '';
+            foreach ($subject['components'] as $component => $config) {
+                $posted = isset($posted_assessments[$subject_id][$component])
+                    && is_array($posted_assessments[$subject_id][$component])
+                    ? $posted_assessments[$subject_id][$component]
+                    : array();
+                $enabled = isset($posted['enabled']) && (string) $posted['enabled'] === '1';
+                $max_marks = isset($posted['max_marks']) && is_scalar($posted['max_marks'])
+                    ? trim((string) $posted['max_marks'])
+                    : '';
+                $pass_marks = isset($posted['pass_marks']) && is_scalar($posted['pass_marks'])
+                    ? trim((string) $posted['pass_marks'])
+                    : '';
 
-            if ($enabled) {
-                if (
-                    !$this->is_decimal($max_marks)
-                    || !$this->is_decimal($pass_marks)
-                    || (float) $max_marks <= 0
-                    || (float) $pass_marks > (float) $max_marks
-                ) {
-                    $this->set_message('Enabled practical marks need a positive maximum and a pass mark between zero and that maximum, with no more than two decimals.', 'warning');
-                    redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
-                        'course' => $course
-                    )));
-                    return;
+                if ($enabled) {
+                    if (
+                        !$this->is_decimal($max_marks)
+                        || !$this->is_decimal($pass_marks)
+                        || (float) $max_marks <= 0
+                        || (float) $pass_marks > (float) $max_marks
+                    ) {
+                        $this->set_message(ucfirst($component) . ' marks need a positive maximum and a pass mark between zero and that maximum, with no more than two decimals.', 'warning');
+                        redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
+                            'course' => $course
+                        )));
+                        return;
+                    }
+                    $enabled_count++;
                 }
-                $enabled_count++;
-            }
 
-            $assessments[] = array(
-                'subject_id' => $subject_id,
-                'component' => $component,
-                'enabled' => $enabled,
-                'max_marks' => $enabled ? $max_marks : '',
-                'pass_marks' => $enabled ? $pass_marks : ''
-            );
+                $assessments[] = array(
+                    'subject_id' => $subject_id,
+                    'component' => $component,
+                    'enabled' => $enabled,
+                    'max_marks' => $enabled ? $max_marks : '',
+                    'pass_marks' => $enabled ? $pass_marks : ''
+                );
+            }
         }
 
         if ($enabled_count === 0) {
-            $this->set_message('Enable practical marks for at least one subject before saving.', 'warning');
+            $this->set_message('Enable at least one practical, internship theory, or internship term component before saving.', 'warning');
             redirect('admin/internal-marks/configure/edit?' . http_build_query(array(
                 'course' => $course
             )));
@@ -151,7 +152,7 @@ class Internal_marks extends CI_Controller
         if (!$this->Internal_marks_model->save_configuration($session, $course, $assessments, $admin_id)) {
             $this->set_message('Configuration could not be saved. Assessment definitions may be locked because marks already exist.', 'danger');
         } else {
-            $this->set_message('Internal marks configuration saved.', 'success');
+            $this->set_message('Practical and internship marks configuration saved.', 'success');
         }
         redirect('admin/internal-marks/configure');
     }
@@ -170,29 +171,60 @@ class Internal_marks extends CI_Controller
             'Subject Code', 'Subject', 'Component', 'Maximum', 'Pass Mark',
             'Attendance', 'Marks'
         );
-        header('Content-Type: text/csv; charset=utf-8');
-        header('Content-Disposition: attachment; filename="internal-marks-' . date('Ymd-His') . '.csv"');
+        $sheets = array(
+            'practical' => 'Practical Marks',
+            'theory' => 'Internship Theory',
+            'internship' => 'Internship Term'
+        );
+        $xml = '<?xml version="1.0" encoding="UTF-8"?>'
+            . '<?mso-application progid="Excel.Sheet"?>'
+            . '<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"'
+            . ' xmlns:o="urn:schemas-microsoft-com:office:office"'
+            . ' xmlns:x="urn:schemas-microsoft-com:office:excel"'
+            . ' xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"'
+            . ' xmlns:html="http://www.w3.org/TR/REC-html40">'
+            . '<Styles><Style ss:ID="Header"><Font ss:Bold="1"/>'
+            . '<Interior ss:Color="#D9EAF7" ss:Pattern="Solid"/></Style></Styles>';
+        foreach ($sheets as $component => $sheet_title) {
+            $xml .= '<Worksheet ss:Name="' . $this->spreadsheet_xml_escape($sheet_title) . '"><Table>';
+            $xml .= '<Row ss:StyleID="Header">';
+            foreach ($headers as $header) {
+                $xml .= $this->spreadsheet_xml_cell($header);
+            }
+            $xml .= '</Row>';
+            foreach ($rows as $row) {
+                if ($row['component'] !== $component) {
+                    continue;
+                }
+                $values = array(
+                    $row['session_label'], $row['course'], $row['school_code'],
+                    $row['institution_name_snapshot'], $row['submission_status'],
+                    $row['submitted_at'], $row['roll_number_snapshot'],
+                    $row['reference_number_snapshot'], $row['student_name_snapshot'],
+                    $row['father_name_snapshot'], $row['subject_code'],
+                    $row['subject_name_snapshot'],
+                    $row['component'] === 'internship' ? 'Term Marks' : ucfirst($row['component']),
+                    $row['max_marks'], $row['pass_marks'], $row['attendance_status'],
+                    $row['marks_obtained']
+                );
+                $xml .= '<Row>';
+                foreach ($values as $column => $value) {
+                    $is_numeric_column = in_array($column, array(13, 14, 16), TRUE)
+                        && $value !== NULL
+                        && $value !== ''
+                        && is_numeric($value);
+                    $xml .= $this->spreadsheet_xml_cell($value, $is_numeric_column);
+                }
+                $xml .= '</Row>';
+            }
+            $xml .= '</Table></Worksheet>';
+        }
+        $xml .= '</Workbook>';
+
+        header('Content-Type: application/vnd.ms-excel');
+        header('Content-Disposition: attachment; filename="practical-internship-marks-' . date('Ymd-His') . '.xls"');
         header('Cache-Control: no-store, private');
-        echo "\xEF\xBB\xBF";
-        $output = fopen('php://output', 'w');
-        if ($output === FALSE) {
-            show_error('Unable to create the internal marks CSV export.', 500);
-            return;
-        }
-        fputcsv($output, $headers);
-        foreach ($rows as $row) {
-            $values = array(
-                $row['session_label'], $row['course'], $row['school_code'],
-                $row['institution_name_snapshot'], $row['submission_status'],
-                $row['submitted_at'], $row['roll_number_snapshot'],
-                $row['reference_number_snapshot'], $row['student_name_snapshot'],
-                $row['father_name_snapshot'], $row['subject_code'],
-                $row['subject_name_snapshot'], $row['component'], $row['max_marks'],
-                $row['pass_marks'], $row['attendance_status'], $row['marks_obtained']
-            );
-            fputcsv($output, array_map(array($this, 'safe_csv_value'), $values));
-        }
-        fclose($output);
+        echo $xml;
     }
 
     public function admin_submission($submission_id)
@@ -207,7 +239,7 @@ class Internal_marks extends CI_Controller
             return;
         }
         $data = array(
-            'title' => 'Internal Marks Submission',
+            'title' => 'Practical Marks Submission',
             'submission' => $submission,
             'assessments' => $this->Internal_marks_model->get_submission_assessments((int) $submission_id),
             'audit' => $this->Internal_marks_model->get_submission_audit((int) $submission_id),
@@ -328,7 +360,7 @@ class Internal_marks extends CI_Controller
         }
         unset($context);
         $data = array(
-            'title' => 'Internal Marks',
+            'title' => 'Practical Marks',
             'contexts' => $contexts,
             'message' => $this->session->flashdata('institution_internal_marks_message'),
             'message_type' => $this->session->flashdata('institution_internal_marks_message_type')
@@ -399,7 +431,7 @@ class Internal_marks extends CI_Controller
             && ($window_open || ($submission && $submission['status'] === 'reopened'));
 
         $data = array(
-            'title' => 'Enter Internal Marks',
+            'title' => 'Enter Practical Marks',
             'institution' => $institution,
             'context' => $context,
             'submission' => $submission,
@@ -520,7 +552,7 @@ class Internal_marks extends CI_Controller
             (int) $institution['id'],
             $action === 'submit'
         );
-        $this->set_message($result['ok'] ? 'Internal marks saved.' : $result['error'], $result['ok'] ? 'success' : 'warning', 'institution');
+        $this->set_message($result['ok'] ? 'Practical marks saved.' : $result['error'], $result['ok'] ? 'success' : 'warning', 'institution');
         $identifier = $student['ref_no'] !== '' ? $student['ref_no'] : $student['admit_card_roll_no'];
         $this->institution_entry_redirect($session, $course, $identifier);
     }
@@ -649,10 +681,17 @@ class Internal_marks extends CI_Controller
             && preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $value) === 1;
     }
 
-    private function safe_csv_value($value)
+    private function spreadsheet_xml_cell($value, $numeric = FALSE)
     {
-        $value = (string) $value;
-        return preg_match('/\A[\t\r ]*[=+\-@]/', $value) ? "'" . $value : $value;
+        $type = $numeric ? 'Number' : 'String';
+        $cell_value = $numeric ? (string) (float) $value : $this->spreadsheet_xml_escape($value);
+        return '<Cell><Data ss:Type="' . $type . '">' . $cell_value . '</Data></Cell>';
+    }
+
+    private function spreadsheet_xml_escape($value)
+    {
+        $value = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', (string) $value);
+        return htmlspecialchars($value, ENT_QUOTES | ENT_XML1, 'UTF-8');
     }
 
     private function set_message($message, $type, $audience = 'admin')

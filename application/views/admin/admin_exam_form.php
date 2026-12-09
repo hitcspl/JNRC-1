@@ -111,7 +111,7 @@
 										<th>Training School</th>
 										<th>Medium</th>
 										<?php foreach ($practical_subject_columns as $column): ?>
-											<th>Practical Marks - <?php echo html_escape($column['header']); ?></th>
+											<th><?php echo html_escape($column['component_label'] . ' - ' . $column['header']); ?></th>
 										<?php endforeach; ?>
 										<th>Image</th>
 										<th>MarkSheet</th>

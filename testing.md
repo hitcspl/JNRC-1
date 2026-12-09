@@ -4,7 +4,7 @@ This guide covers the three implemented workflows:
 
 1. **Admit Cards** (Module 1)
 2. **Passed-out Registration** (Module 3)
-3. **Internal Marks** (Module 5)
+3. **Practical Marks** (Module 5)
 
 It explains the workflow, how to prepare test data, what to do, and what must
 happen for a test to pass.
@@ -42,14 +42,19 @@ Documents may be PDF, JPEG, or PNG, up to 5 MB each. They are kept in private
 application storage. All listed documents except “Other Supporting Document”
 are required for submission.
 
-### Internal Marks
+### Practical and Internship Marks
 
-Admin configures maximum and pass marks for practical components only for a
-session/course. Institutions select subjects and enter practical marks
-alongside the student exam-form details. The server validates selected
-subjects and practical marks against the admin configuration. Marks are stored
-on the same `exam_form_tb` row as the student application so the existing
-session backup copy includes them.
+Admin configures maximum and pass marks for practical components for a
+session/course. Third Year GNM also supports internship marks. Institutions
+select eligible students and enter all enabled components; the server validates
+attendance and marks against the admin configuration. Marks are stored in the
+internal marks submission tables.
+
+### Admit-card download window
+
+Admin configures one global start and end time for institution downloads.
+Individual PDF and bulk ZIP routes enforce the window; admin preview and
+downloads remain available. Downloads are closed until the schedule is enabled.
 
 ## 2. Prepare to test
 
@@ -61,11 +66,11 @@ session backup copy includes them.
   migration that has already been applied.
 - [ ] Have one Admin login.
 - [ ] Have two institution logins from **different institutions** for
-  ownership checks. At least one must be ANM or GNM for Internal Marks.
+  ownership checks. At least one must be ANM or GNM for Practical Marks.
 - [ ] Use test exam-form applicants for each institution. Admit Card test data
   should have a reference, roll, session, course, institution, and selectable
   exam center.
-- [ ] For Internal Marks, choose an existing session/course with eligible exam
+- [ ] For Practical Marks, choose an existing session/course with eligible exam
   forms or the current session. Configure marks before testing institution
   exam-form submission.
 - [ ] For Passed-out Registration, prepare fake test data and safe PDF/JPEG/PNG
@@ -86,8 +91,8 @@ Append these paths to the base URL. Panel navigation links may be used instead.
 | Admin Passed-out sessions | `admin/passed-out/sessions` |
 | Institution Passed-out list | `institution/passed-out` |
 | New Passed-out form | `institution/passed-out/new` |
-| Admin Internal Marks | `admin/internal-marks` |
-| Admin Internal Marks configuration | `admin/internal-marks/configure` |
+| Admin Practical Marks | `admin/internal-marks` |
+| Admin Practical Marks configuration | `admin/internal-marks/configure` |
 | Institution Exam Form | `fill_exam_form` |
 
 ### How to record a result
@@ -458,7 +463,7 @@ that contains real or non-test submissions.
 **Pass when:** only rejected forms can be restored, a remark is required, and
 the restoration is recorded in history.
 
-## 6. Module 5 — Internal Marks tests
+## 6. Module 5 — Practical Marks tests
 
 ### IM-01 — Configure assessment marks
 
@@ -476,6 +481,18 @@ Try enabling a component with zero/negative maximum, a pass mark above the
 maximum, or more than two decimal places. Also try disabling every component.
 
 **Pass when:** invalid configuration is rejected and not saved.
+
+### IM-02a — Separate GNM third-year components
+
+As Admin, load `3rd Year GNM` and confirm the configuration separates
+Practical Marks from Internship Theory and Internship Term Marks. Configure the
+two internship subjects and both mark types. In the institution exam form,
+select `3rd Year GNM` and confirm the internship subjects from the marksheet
+appear with separate theory and term-mark fields. Load another course and
+confirm it continues to show practical marks only.
+
+**Pass when:** practical and internship values remain distinct through
+configuration, entry, admin review, exam-form submission, and export.
 
 ### IM-03 — Load configured subjects in the exam form
 
@@ -503,6 +520,25 @@ it belongs to a different course.
 
 **Pass when:** every invalid value or subject/practical-component mismatch is rejected,
 even when client-side validation is bypassed.
+
+### IM-05a — Export practical and internship marks
+
+Download the Excel workbook from the admin marks page and open it in Excel.
+Confirm it contains separate Practical Marks, Internship Theory, and Internship
+Term sheets and that applied filters affect all sheets.
+
+**Pass when:** each component appears on its own worksheet with its subject,
+student, attendance, maximum, pass mark, and obtained mark values.
+
+### AC-01 — Restrict institution downloads to the scheduled window
+
+As Admin, set a future start/end time and enable the admit-card download
+window. Confirm institution PDF and ZIP downloads are blocked before it opens,
+work during the window, and are blocked after it closes. Confirm admin preview
+and download remain available throughout.
+
+**Pass when:** the UI state and both direct download routes enforce the same
+global institution window.
 
 ### IM-06 — Reject duplicate subject selection
 
@@ -537,7 +573,7 @@ backup action against production data.
   links are invalid.
 - [ ] After Passed-out tests, note test record IDs and final statuses; clean
   them only under the test-data policy.
-- [ ] After Internal Marks tests, remove test forms only under the
+- [ ] After Practical Marks tests, remove test forms only under the
   test-data policy. Do not run the truncating backup action against production.
 - [ ] Remove downloaded PDFs, ZIPs, XLSX/CSV exports, and extracted test
   documents from shared folders.
@@ -587,7 +623,7 @@ Record one result per test (or each individual ID in a range). Use **Pass**,
 - [Rejected-record restore migration](./database/migrations/202611250001_add_passed_out_restore_audit_action.sql)
 - [Private document storage](./application/storage/)
 
-### Internal Marks
+### Practical Marks
 
 - [Controller](./application/controllers/Internal_marks.php)
 - [Model](./application/models/Internal_marks_model.php)
@@ -596,7 +632,7 @@ Record one result per test (or each individual ID in a range). Use **Pass**,
 - [Admin exam-form review](./application/views/admin/admin_view_exam_detail.php)
 - [Admin configuration list](./application/views/admin/internal_marks_configure.php)
 - [Admin configuration editor](./application/views/admin/internal_marks_configure_window.php)
-- [Internal Marks migration](./database/migrations/202611090001_create_internal_marks_tables.sql)
+- [Practical Marks migration](./database/migrations/202611090001_create_internal_marks_tables.sql)
 - [Inline exam marks migration](./database/migrations/202612040001_add_inline_exam_marks.sql)
 
 ### Shared routing

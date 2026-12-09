@@ -3,6 +3,66 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 
 class Admit_card_model extends CI_Model
 {
+    public function get_download_window()
+    {
+        $window = $this->db
+            ->where('id', 1)
+            ->limit(1)
+            ->get('admit_card_download_window')
+            ->row_array();
+
+        return $window ?: array(
+            'id' => 1,
+            'starts_at' => NULL,
+            'ends_at' => NULL,
+            'is_enabled' => 0,
+            'updated_by' => NULL,
+            'updated_at' => NULL
+        );
+    }
+
+    public function is_institution_download_window_open()
+    {
+        $window = $this->get_download_window();
+        $now = date('Y-m-d H:i:s');
+
+        return (int) $window['is_enabled'] === 1
+            && !empty($window['starts_at'])
+            && !empty($window['ends_at'])
+            && $now >= $window['starts_at']
+            && $now <= $window['ends_at'];
+    }
+
+    public function save_download_window($starts_at, $ends_at, $is_enabled, $admin_id)
+    {
+        $this->db->trans_begin();
+        $data = array(
+            'starts_at' => $starts_at,
+            'ends_at' => $ends_at,
+            'is_enabled' => $is_enabled ? 1 : 0,
+            'updated_by' => $admin_id,
+            'updated_at' => date('Y-m-d H:i:s')
+        );
+        $existing = $this->db->where('id', 1)
+            ->limit(1)
+            ->get('admit_card_download_window')
+            ->row_array();
+        if ($existing) {
+            $this->db->where('id', 1)->update('admit_card_download_window', $data);
+        } else {
+            $data['id'] = 1;
+            $this->db->insert('admit_card_download_window', $data);
+        }
+
+        if ($this->db->trans_status() === FALSE) {
+            $this->db->trans_rollback();
+            return FALSE;
+        }
+
+        $this->db->trans_commit();
+        return TRUE;
+    }
+
     public function get_filter_options()
     {
         return array(

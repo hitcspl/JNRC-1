@@ -47,6 +47,8 @@ class Admit_cards extends CI_Controller
             'page' => $page,
             'total_pages' => $total_pages,
             'total_rows' => $total_rows,
+            'download_window' => $this->Admit_card_model->get_download_window(),
+            'download_window_open' => $this->Admit_card_model->is_institution_download_window_open(),
             'message' => $this->session->flashdata('admit_card_message'),
             'message_type' => $this->session->flashdata('admit_card_message_type')
         );
@@ -55,6 +57,40 @@ class Admit_cards extends CI_Controller
         $this->load->view('admin/include/sidebar');
         $this->load->view('admin/admit_card_release', $data);
         $this->load->view('admin/include/footer');
+    }
+
+    public function update_download_window()
+    {
+        if (!$this->require_admin()) {
+            return;
+        }
+        if ($this->input->method(TRUE) !== 'POST') {
+            show_404();
+            return;
+        }
+
+        $is_enabled = $this->input->post('is_enabled', TRUE) === '1';
+        $starts_at = $this->parse_download_window_datetime($this->input->post('starts_at', TRUE));
+        $ends_at = $this->parse_download_window_datetime($this->input->post('ends_at', TRUE));
+        if ($starts_at === FALSE || $ends_at === FALSE) {
+            $this->set_message('Enter valid start and end dates and times for the download window.', 'warning');
+            redirect('admin/admit-cards');
+            return;
+        }
+        if ($is_enabled && ($starts_at === NULL || $ends_at === NULL || $ends_at <= $starts_at)) {
+            $this->set_message('An enabled download window needs both dates, and the end must be after the start.', 'warning');
+            redirect('admin/admit-cards');
+            return;
+        }
+
+        $admin_id = $this->session->userdata('uid');
+        $admin_id = is_numeric($admin_id) ? (int) $admin_id : NULL;
+        if (!$this->Admit_card_model->save_download_window($starts_at, $ends_at, $is_enabled, $admin_id)) {
+            $this->set_message('The admit-card download window could not be saved.', 'danger');
+        } else {
+            $this->set_message('The admit-card download window was saved.', 'success');
+        }
+        redirect('admin/admit-cards');
     }
 
     public function update_release()
@@ -151,6 +187,7 @@ class Admit_cards extends CI_Controller
             return;
         }
 
+        $download_window = $this->Admit_card_model->get_download_window();
         $per_page = 100;
         $page = max(1, (int) $this->input->get('page'));
         $students = $this->Admit_card_model->get_institution_students(
@@ -163,7 +200,9 @@ class Admit_cards extends CI_Controller
             'title' => 'Released Admit Cards',
             'students' => $students,
             'page' => $page,
-            'has_more' => count($students) === $per_page
+            'has_more' => count($students) === $per_page,
+            'download_window' => $download_window,
+            'download_window_open' => $this->Admit_card_model->is_institution_download_window_open()
         );
 
         $this->load->view('institution/include/header');
@@ -175,6 +214,9 @@ class Admit_cards extends CI_Controller
     {
         $institution = $this->require_institution();
         if (!$institution) {
+            return;
+        }
+        if (!$this->require_institution_download_window()) {
             return;
         }
 
@@ -191,6 +233,9 @@ class Admit_cards extends CI_Controller
 
         $pdf = $this->render_admit_card_pdf($student);
 
+        if (!$this->require_institution_download_window()) {
+            return;
+        }
         if (!$this->Admit_card_model->record_download(
             (int) $student['id'],
             (int) $institution['id'],
@@ -252,6 +297,9 @@ class Admit_cards extends CI_Controller
     {
         $institution = $this->require_institution();
         if (!$institution) {
+            return;
+        }
+        if (!$this->require_institution_download_window()) {
             return;
         }
 
@@ -344,6 +392,10 @@ class Admit_cards extends CI_Controller
             return;
         }
 
+        if (!$this->require_institution_download_window()) {
+            unlink($zip_path);
+            return;
+        }
         if (!$this->Admit_card_model->record_downloads(
             $downloads,
             (int) $institution['id'],
@@ -727,5 +779,39 @@ class Admit_cards extends CI_Controller
     {
         $this->session->set_flashdata('admit_card_message', $message);
         $this->session->set_flashdata('admit_card_message_type', $type);
+    }
+
+    private function require_institution_download_window()
+    {
+        if ($this->Admit_card_model->is_institution_download_window_open()) {
+            return TRUE;
+        }
+
+        show_error('Admit-card downloads are currently closed. Contact JNRC Admin for the download schedule.', 403);
+        return FALSE;
+    }
+
+    private function parse_download_window_datetime($value)
+    {
+        if (!is_scalar($value)) {
+            return FALSE;
+        }
+
+        $value = trim((string) $value);
+        if ($value === '') {
+            return NULL;
+        }
+
+        $date = DateTime::createFromFormat('!Y-m-d\TH:i', $value);
+        $errors = DateTime::getLastErrors();
+        if (
+            !$date
+            || ($errors && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $date->format('Y-m-d\TH:i') !== $value
+        ) {
+            return FALSE;
+        }
+
+        return $date->format('Y-m-d H:i:s');
     }
 }

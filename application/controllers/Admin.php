@@ -1135,19 +1135,31 @@ public function get_admit_course()
 		}
 
 		$columns = array();
+		$component_fields = array(
+			'practical' => array('suffix' => 'practical_marks', 'label' => 'Practical Marks'),
+			'theory' => array('suffix' => 'theory_marks', 'label' => 'Internship Theory Marks'),
+			'internship' => array('suffix' => 'term_marks', 'label' => 'Internship Term Marks')
+		);
 		foreach ($courses as $course_key => $course) {
-			$subjects = $this->Internal_marks_model->get_enabled_practical_subjects($session, $course);
+			$subjects = $this->Internal_marks_model->get_enabled_exam_subjects($session, $course);
 			foreach ($subjects as $subject) {
 				$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
 				if ($subject_key === '') {
 					continue;
 				}
-				$column_key = $course_key . '|' . $subject_key;
-				if (!isset($columns[$column_key])) {
-					$columns[$column_key] = array(
-						'course' => $course,
-						'subject_name' => $subject['subject_name']
-					);
+				foreach ($subject['components'] as $component => $assessment) {
+					if (!isset($component_fields[$component])) {
+						continue;
+					}
+					$column_key = $course_key . '|' . $subject_key . '|' . $component;
+					if (!isset($columns[$column_key])) {
+						$columns[$column_key] = array(
+							'course' => $course,
+							'subject_name' => $subject['subject_name'],
+							'component_label' => $component_fields[$component]['label'],
+							'component' => $component
+						);
+					}
 				}
 			}
 		}
@@ -1168,16 +1180,19 @@ public function get_admit_course()
 			$record_marks = array();
 			for ($slot = 1; $slot <= 8; $slot++) {
 				$subject_field = 'sub_' . $slot;
-				$mark_field = $subject_field . '_practical_marks';
 				$subject = isset($record[$subject_field]) ? trim((string) $record[$subject_field]) : '';
-				$mark = isset($record[$mark_field]) ? trim((string) $record[$mark_field]) : '';
 				if ($subject === '') {
 					continue;
 				}
 				$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject);
-				$column_key = $course_key . '|' . $subject_key;
-				if (isset($columns[$column_key])) {
-					$record_marks[$column_key] = $mark;
+				foreach ($component_fields as $component => $field_config) {
+					$column_key = $course_key . '|' . $subject_key . '|' . $component;
+					if (isset($columns[$column_key])) {
+						$mark_field = $subject_field . '_' . $field_config['suffix'];
+						$record_marks[$column_key] = isset($record[$mark_field])
+							? trim((string) $record[$mark_field])
+							: '';
+					}
 				}
 			}
 			$marks_by_record[$record['id']] = $record_marks;
@@ -1189,49 +1204,65 @@ public function get_admit_course()
 	private function validate_admin_exam_practical_marks($record, $mark_context)
 	{
 		$data = array();
+		$mark_fields = array(
+			'practical' => 'practical_marks',
+			'theory' => 'theory_marks',
+			'internship' => 'term_marks'
+		);
 		for ($slot = 1; $slot <= 8; $slot++) {
 			$subject_field = 'sub_' . $slot;
-			$mark_field = $subject_field . '_practical_marks';
 			$id_field = $subject_field . '_subject_id';
 			$subject_name = isset($record[$subject_field]) ? trim((string) $record[$subject_field]) : '';
 			if ($subject_name === '') {
-				$data[$mark_field] = NULL;
+				foreach ($mark_fields as $field_suffix) {
+					$data[$subject_field . '_' . $field_suffix] = NULL;
+				}
 				continue;
-			}
-
-			$raw_mark = $this->input->post($mark_field, TRUE);
-			if (!is_scalar($raw_mark)) {
-				return array('ok' => FALSE, 'error' => 'Enter valid practical marks for ' . $subject_name . '.');
-			}
-			$raw_mark = trim((string) $raw_mark);
-			if ($raw_mark === '') {
-				$data[$mark_field] = NULL;
-				continue;
-			}
-			if (!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)) {
-				return array('ok' => FALSE, 'error' => 'Enter valid practical marks for ' . $subject_name . '.');
 			}
 
 			$subject_id = isset($mark_context['subject_ids_by_slot'][$slot])
 				? $mark_context['subject_ids_by_slot'][$slot]
 				: 0;
-			$practical_config = $subject_id > 0
-				&& isset($mark_context['subjects_by_id'][$subject_id]['components']['practical'])
-				&& (int) $mark_context['subjects_by_id'][$subject_id]['components']['practical']['is_enabled'] === 1
-				? $mark_context['subjects_by_id'][$subject_id]['components']['practical']
+			$subject = $subject_id > 0 && isset($mark_context['subjects_by_id'][$subject_id])
+				? $mark_context['subjects_by_id'][$subject_id]
 				: NULL;
-			$maximum = $practical_config ? (float) $practical_config['max_marks'] : 99999.99;
-			if ((float) $raw_mark > $maximum) {
-				$limit = $practical_config
-					? $practical_config['max_marks']
-					: 'the database storage limit of 99999.99';
-				return array(
-					'ok' => FALSE,
-					'error' => 'Practical marks for ' . $subject_name . ' cannot exceed ' . $limit . '.'
-				);
-			}
+			foreach ($mark_fields as $component => $field_suffix) {
+				$mark_field = $subject_field . '_' . $field_suffix;
+				$raw_mark = $this->input->post($mark_field, TRUE);
+				if (!is_scalar($raw_mark) && $raw_mark !== NULL) {
+					return array('ok' => FALSE, 'error' => 'Enter valid ' . $component . ' marks for ' . $subject_name . '.');
+				}
+				$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
+				if ($raw_mark === '') {
+					$data[$mark_field] = NULL;
+					continue;
+				}
+				if (!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)) {
+					return array('ok' => FALSE, 'error' => 'Enter valid ' . $component . ' marks for ' . $subject_name . '.');
+				}
 
-			$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
+				$component_config = $subject
+					&& isset($subject['components'][$component])
+					&& (int) $subject['components'][$component]['is_enabled'] === 1
+					? $subject['components'][$component]
+					: NULL;
+				if ($component !== 'practical' && !$component_config) {
+					return array('ok' => FALSE, 'error' => ucfirst($component) . ' marks are not enabled for ' . $subject_name . '.');
+				}
+				$maximum = $component_config ? (float) $component_config['max_marks'] : 99999.99;
+				if ((float) $raw_mark > $maximum) {
+					$limit = $component_config
+						? $component_config['max_marks']
+						: 'the database storage limit of 99999.99';
+					$label = $component === 'internship' ? 'internship term' : $component;
+					return array(
+						'ok' => FALSE,
+						'error' => ucfirst($label) . ' marks for ' . $subject_name . ' cannot exceed ' . $limit . '.'
+					);
+				}
+
+				$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
+			}
 			if ($subject_id > 0) {
 				$data[$id_field] = $subject_id;
 			}

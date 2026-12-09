@@ -14,6 +14,38 @@
                         <p class="card-category">Release or withdraw cards for the selected applicants.</p>
                     </div>
                     <div class="card-body">
+                        <div class="card card-body mb-4">
+                            <h5>Institution admit-card download window</h5>
+                            <p class="text-muted">
+                                <?php if ($download_window_open): ?>
+                                    Institution downloads are currently open.
+                                <?php elseif (!empty($download_window['is_enabled'])): ?>
+                                    The scheduled window is not currently open.
+                                <?php else: ?>
+                                    Institution downloads are closed until a window is enabled.
+                                <?php endif; ?>
+                                Admin preview and download remain available regardless of this schedule.
+                            </p>
+                            <?php echo form_open('admin/admit-cards/download-window'); ?>
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <label for="download-window-start">Opens</label>
+                                        <input class="form-control" id="download-window-start" type="datetime-local" name="starts_at" value="<?php echo !empty($download_window['starts_at']) ? html_escape(date('Y-m-d\TH:i', strtotime($download_window['starts_at']))) : ''; ?>">
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="download-window-end">Closes</label>
+                                        <input class="form-control" id="download-window-end" type="datetime-local" name="ends_at" value="<?php echo !empty($download_window['ends_at']) ? html_escape(date('Y-m-d\TH:i', strtotime($download_window['ends_at']))) : ''; ?>">
+                                    </div>
+                                    <div class="col-md-4 align-self-end">
+                                        <label class="d-block" for="download-window-enabled">
+                                            <input id="download-window-enabled" type="checkbox" name="is_enabled" value="1" <?php echo !empty($download_window['is_enabled']) ? 'checked' : ''; ?>>
+                                            Enable institution downloads during this window
+                                        </label>
+                                        <button class="btn btn-primary" type="submit">Save download window</button>
+                                    </div>
+                                </div>
+                            <?php echo form_close(); ?>
+                        </div>
                         <form method="get" action="<?php echo base_url('admin/admit-cards'); ?>">
                             <div class="row">
                                 <div class="col-md-2">

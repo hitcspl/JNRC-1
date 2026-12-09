@@ -7,7 +7,7 @@
                 <?php endif; ?>
                 <div class="card">
                     <div class="card-header card-header-primary">
-                        <h4 class="card-title">Internal Marks</h4>
+                        <h4 class="card-title">Practical Marks</h4>
                         <p class="card-category">Select an examination session and course to enter marks for your institution's eligible students.</p>
                     </div>
                     <div class="card-body">
@@ -23,7 +23,7 @@
                                 </thead>
                                 <tbody>
                                 <?php if (empty($contexts)): ?>
-                                    <tr><td colspan="4">No internal marks entry windows are configured for your institution yet.</td></tr>
+                                    <tr><td colspan="4">No practical marks entry windows are configured for your institution yet.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($contexts as $context): ?>
                                         <?php
@@ -47,6 +47,9 @@
                                             <td>
                                                 <strong><?php echo html_escape($context['session_label']); ?></strong>
                                                 <small class="d-block text-muted"><?php echo html_escape($context['course']); ?></small>
+                                                <?php if ($context['course'] === '3rd Year GNM'): ?>
+                                                    <small class="d-block text-muted">Practical marks · Internship marks</small>
+                                                <?php endif; ?>
                                             </td>
                                             <td>
                                                 <div class="internal-marks-window-date"><span>Opens</span><?php echo html_escape($start_time ? date('d M Y, g:i A', $start_time) : $context['starts_at']); ?></div>

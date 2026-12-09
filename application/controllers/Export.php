@@ -13,10 +13,6 @@ class Export extends CI_Controller {
 	}
     public function createXLS()
     {
-        $this->load->library("excel");
-        $object = new PHPExcel();      
-        $object->setActiveSheetIndex(0); 
-        
 		$session = $this->export->Get_Affected_Details('batch_session_tb');
 		$batch_session = $session[0]['current_session'];
 		$this->load->model('Internal_marks_model');
@@ -29,17 +25,29 @@ class Export extends CI_Controller {
 		);
 		$course_groups = array();
 		$practical_subject_columns = array();
+		$component_fields = array(
+			'practical' => array('suffix' => 'practical_marks', 'label' => 'Practical Marks'),
+			'theory' => array('suffix' => 'theory_marks', 'label' => 'Internship Theory Marks'),
+			'internship' => array('suffix' => 'term_marks', 'label' => 'Internship Term Marks')
+		);
 		foreach ($course_names as $course) {
 			$course_groups[$course] = $this->export->Get_exam_data('exam_form_tb', $batch_session, $course);
-			$subjects = $this->Internal_marks_model->get_enabled_practical_subjects($batch_session, $course);
+			$subjects = $this->Internal_marks_model->get_enabled_exam_subjects($batch_session, $course);
 			foreach ($subjects as $subject) {
 				$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
 				if ($subject_key !== '') {
-					$column_key = strtolower(trim($course)) . '|' . $subject_key;
-					$practical_subject_columns[$column_key] = array(
-						'course' => $course,
-						'subject_name' => $subject['subject_name']
-					);
+					foreach ($subject['components'] as $component => $assessment) {
+						if (!isset($component_fields[$component])) {
+							continue;
+						}
+						$column_key = strtolower(trim($course)) . '|' . $subject_key . '|' . $component;
+						$practical_subject_columns[$column_key] = array(
+							'course' => $course,
+							'subject_name' => $subject['subject_name'],
+							'component_label' => $component_fields[$component]['label'],
+							'component' => $component
+						);
+					}
 				}
 			}
 		}
@@ -63,7 +71,7 @@ class Export extends CI_Controller {
 			'CML Rank'
 		);
 		foreach ($practical_subject_columns as $column) {
-			$headers[] = 'Practical Marks - ' . $column['header'];
+			$headers[] = $column['component_label'] . ' - ' . $column['header'];
 		}
 
 		$output = "<table class='table' border='1'><thead><tr>";
@@ -98,11 +106,15 @@ class Export extends CI_Controller {
 				$marks_by_subject = array();
 				for ($slot = 1; $slot <= 8; $slot++) {
 					$subject_field = 'sub_' . $slot;
-					$mark_field = $subject_field . '_practical_marks';
 					$subject = isset($item->$subject_field) ? trim((string) $item->$subject_field) : '';
 					if ($subject !== '') {
 						$subject_key = $this->Internal_marks_model->normalize_exam_subject_name($subject);
-						$marks_by_subject[strtolower(trim($course)) . '|' . $subject_key] = isset($item->$mark_field) ? $item->$mark_field : '';
+						foreach ($component_fields as $component => $field_config) {
+							$mark_field = $subject_field . '_' . $field_config['suffix'];
+							$marks_by_subject[strtolower(trim($course)) . '|' . $subject_key . '|' . $component] = isset($item->$mark_field)
+								? $item->$mark_field
+								: '';
+						}
 					}
 				}
 				foreach ($practical_subject_columns as $subject_key => $column) {

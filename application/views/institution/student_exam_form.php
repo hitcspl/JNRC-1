@@ -233,36 +233,64 @@
 										<h4 class="text-primary" style="font-weight: 800;">I WISH TO BE EXAMINED IN THE FOLLOWING SUBJECTS :-</h4>
 										<p  style="font-weight: 600;color:black;">Note:- <span style="color:red;">Registered candidate select only those subject in which he/she failed.</span></p><hr>
 <div class="material-datatables table-responsive">
-    <table class="table table-striped table-bordered" style="width: 100%" id="subjectTable">
-        <thead>
-            <tr><th>No.</th><th>Subject</th><th>Select</th><th>Practical marks</th></tr>
-        </thead>
-        <tbody>
+    <div id="practical-subject-section" style="display:none;">
+        <h4>Practical Marks</h4>
+        <table class="table table-striped table-bordered" style="width: 100%" id="subjectTable">
+            <thead>
+                <tr><th>No.</th><th>Subject</th><th>Select</th><th>Practical marks</th></tr>
+            </thead>
+            <tbody id="practicalSubjectRows">
             <?php for ($slot = 1; $slot <= 8; $slot++): ?>
-                <tr>
+                <tr style="display:none;">
                     <td><?php echo chr(64 + $slot); ?>.</td>
                     <td>
                         <input type="text" name="sub_<?php echo $slot; ?>" id="sub_<?php echo $slot; ?>" class="form-control subject-input" readonly>
                         <input type="hidden" name="sub_<?php echo $slot; ?>_subject_id" id="sub_<?php echo $slot; ?>_subject_id">
                     </td>
                     <td><input type="checkbox" name="selected_subjects[]" value="<?php echo $slot; ?>" class="form-check-input subject-select" disabled></td>
-                    <td>
+                    <td class="practical-mark-cell">
                         <input type="number" min="0" step="0.01"
                             name="sub_<?php echo $slot; ?>_practical_marks"
                             id="sub_<?php echo $slot; ?>_practical_marks"
                             class="form-control inline-mark-input" disabled>
                         <small id="sub_<?php echo $slot; ?>_practical_limit" class="text-muted"></small>
                     </td>
+                    <td class="internship-mark-cell" style="display:none;">
+                        <input type="number" min="0" step="0.01"
+                            name="sub_<?php echo $slot; ?>_theory_marks"
+                            id="sub_<?php echo $slot; ?>_theory_marks"
+                            class="form-control inline-mark-input" disabled>
+                        <small id="sub_<?php echo $slot; ?>_theory_limit" class="text-muted"></small>
+                    </td>
+                    <td class="internship-mark-cell" style="display:none;">
+                        <input type="number" min="0" step="0.01"
+                            name="sub_<?php echo $slot; ?>_term_marks"
+                            id="sub_<?php echo $slot; ?>_term_marks"
+                            class="form-control inline-mark-input" disabled>
+                        <small id="sub_<?php echo $slot; ?>_term_limit" class="text-muted"></small>
+                    </td>
                 </tr>
             <?php endfor; ?>
-        </tbody>
-    </table>
+            </tbody>
+        </table>
+    </div>
+    <div id="internship-subject-section" style="display:none;">
+        <h4>Internship Marks</h4>
+        <p class="text-muted">Enter the internship theory and term marks for each selected subject.</p>
+        <table class="table table-striped table-bordered" style="width: 100%" id="internshipSubjectTable">
+            <thead>
+                <tr><th>No.</th><th>Subject</th><th>Select</th><th>Theory marks</th><th>Term marks</th></tr>
+            </thead>
+            <tbody id="internshipSubjectRows"></tbody>
+        </table>
+    </div>
     <div id="subject-load-message" class="text-muted" role="status">Choose a course to load its configured subjects.</div>
 </div>
 
 <style>
 /* Modern table styling */
-#subjectTable {
+#subjectTable,
+#internshipSubjectTable {
     border-collapse: separate;
     border-spacing: 0;
     border-radius: 8px;
@@ -271,7 +299,8 @@
 }
 
 /* Header styling */
-#subjectTable thead th {
+#subjectTable thead th,
+#internshipSubjectTable thead th {
     background-color: #4a6fdc;
     color: white;
     font-weight: 500;
@@ -280,7 +309,8 @@
 }
 
 /* Cell styling */
-#subjectTable td {
+#subjectTable td,
+#internshipSubjectTable td {
     padding: 10px 8px;
     vertical-align: middle;
     border-bottom: 1px solid #e0e0e0;
@@ -352,13 +382,14 @@
 }
 
 /* Hover effect for rows */
-#subjectTable tbody tr:hover {
+#subjectTable tbody tr:hover,
+#internshipSubjectTable tbody tr:hover {
     background-color: #f5f7ff;
 }
 
 /* Number column styling */
 #subjectTable td:first-child,
-#subjectTable td:nth-child(4) {
+#internshipSubjectTable td:first-child {
     font-weight: 500;
     color: #4a6fdc;
     text-align: center;
@@ -366,7 +397,8 @@
 
 /* Responsive adjustments */
 @media (max-width: 768px) {
-    #subjectTable {
+    #subjectTable,
+    #internshipSubjectTable {
         font-size: 14px;
     }
     .subject-input {
@@ -379,37 +411,49 @@
 <script>
 $(document).ready(function() {
     var subjectComponents = {};
+    var componentFields = {
+        practical: {field: 'practical_marks', label: 'Practical'},
+        theory: {field: 'theory_marks', label: 'Internship theory'},
+        internship: {field: 'term_marks', label: 'Internship term'}
+    };
 
     function resetSubjectSlots() {
         subjectComponents = {};
+        $('#practical-subject-section, #internship-subject-section').hide();
         for (var slot = 1; slot <= 8; slot++) {
             $('#sub_' + slot).val('');
             $('#sub_' + slot + '_subject_id').val('');
             var checkbox = $('.subject-select[value="' + slot + '"]');
+            var row = checkbox.closest('tr');
+            row.appendTo('#practicalSubjectRows').hide();
+            row.find('.practical-mark-cell').show();
+            row.find('.internship-mark-cell').hide();
             checkbox.prop('checked', false).prop('disabled', true);
-            checkbox.closest('tr').removeClass('table-primary');
-            ['practical'].forEach(function(component) {
-                var input = $('#sub_' + slot + '_' + component + '_marks');
+            row.removeClass('table-primary');
+            Object.keys(componentFields).forEach(function(component) {
+                var field = componentFields[component].field;
+                var input = $('#sub_' + slot + '_' + field);
                 input.val('').prop('disabled', true).prop('required', false).removeAttr('max');
-                $('#sub_' + slot + '_' + component + '_limit').text('');
+                $('#sub_' + slot + '_' + field.replace('_marks', '_limit')).text('');
             });
         }
     }
 
     function updateSlotMarks(slot) {
         var selected = $('.subject-select[value="' + slot + '"]').is(':checked');
-        ['practical'].forEach(function(component) {
-            var input = $('#sub_' + slot + '_' + component + '_marks');
+        Object.keys(componentFields).forEach(function(component) {
+            var field = componentFields[component].field;
+            var input = $('#sub_' + slot + '_' + field);
             var settings = subjectComponents[slot] && subjectComponents[slot][component];
             input.prop('disabled', !selected || !settings)
                 .prop('required', selected && !!settings);
             if (settings) {
                 input.attr('max', settings.max_marks);
-                $('#sub_' + slot + '_' + component + '_limit')
-                    .text('Maximum: ' + settings.max_marks + ' · Pass: ' + settings.pass_marks);
+                $('#sub_' + slot + '_' + field.replace('_marks', '_limit'))
+                    .text(componentFields[component].label + ' maximum: ' + settings.max_marks + ' · Pass: ' + settings.pass_marks);
             } else {
                 input.val('').removeAttr('max');
-                $('#sub_' + slot + '_' + component + '_limit').text('');
+                $('#sub_' + slot + '_' + field.replace('_marks', '_limit')).text('');
             }
         });
     }
@@ -439,9 +483,28 @@ $(document).ready(function() {
                 $('#sub_' + slot + '_subject_id').val(subject.id);
                 subjectComponents[slot] = subject.components || {};
                 var checkbox = $('.subject-select[value="' + slot + '"]');
+                var row = checkbox.closest('tr');
+                if (subject.is_internship_subject === true) {
+                    row.appendTo('#internshipSubjectRows');
+                    row.find('.practical-mark-cell').hide();
+                    row.find('.internship-mark-cell').show();
+                } else {
+                    row.appendTo('#practicalSubjectRows');
+                    row.find('.practical-mark-cell').show();
+                    row.find('.internship-mark-cell').hide();
+                }
+                row.show();
                 checkbox.prop('disabled', Object.keys(subjectComponents[slot]).length === 0);
                 updateSlotMarks(slot);
             });
+            var hasInternshipSubjects = displayedSubjects.some(function(subject) {
+                return subject.is_internship_subject === true;
+            });
+            var hasPracticalSubjects = displayedSubjects.some(function(subject) {
+                return subject.is_internship_subject !== true;
+            });
+            $('#practical-subject-section').toggle(hasPracticalSubjects);
+            $('#internship-subject-section').toggle(hasInternshipSubjects);
             var configuredCount = displayedSubjects.filter(function(subject) {
                 return Object.keys(subject.components || {}).length > 0;
             }).length;

@@ -95,7 +95,7 @@
 						<li class="nav-item ">
 							<a class="nav-link" href="<?php echo base_url('admin/internal-marks'); ?>">
 								<i class="material-icons">edit_note</i>
-								<span class="sidebar-normal">Internal Marks</span>
+								<span class="sidebar-normal">Practical Marks</span>
 							</a>
 						</li>
 					</ul>

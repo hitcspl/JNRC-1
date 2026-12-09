@@ -8,13 +8,20 @@
                         <p class="card-category">Only cards released by JNRC for your institution are shown.</p>
                     </div>
                     <div class="card-body">
+                        <?php if ($download_window_open): ?>
+                            <div class="alert alert-success">
+                                Admit-card downloads are open until <?php echo html_escape(date('d M Y, g:i A', strtotime($download_window['ends_at']))); ?>.
+                            </div>
+                        <?php else: ?>
+                            <div class="alert alert-warning">Admit-card downloads are currently closed. Contact JNRC Admin for the download schedule.</div>
+                        <?php endif; ?>
                         <p>Select individual cards or use the checkbox in the table heading to ZIP up to 100 cards on this page. Use the all-released option to include cards from every page.</p>
                         <?php echo form_open('institution_admit_cards/bulk'); ?>
                         <div class="table-responsive">
                             <table class="table table-striped">
                                 <thead>
                                     <tr>
-                                        <th><input type="checkbox" id="select-page" aria-label="Select all admit cards on this page"></th>
+                                        <th><input type="checkbox" id="select-page" aria-label="Select all admit cards on this page" <?php echo !$download_window_open ? 'disabled' : ''; ?>></th>
                                         <th>SN</th>
                                         <th>Student</th>
                                         <th>Reference</th>
@@ -30,7 +37,7 @@
                                     <?php else: ?>
                                         <?php foreach ($students as $index => $student): ?>
                                             <tr>
-                                                <td><input type="checkbox" name="student_ids[]" value="<?php echo (int) $student['id']; ?>" class="student-select" aria-label="Select admit card"></td>
+                                                <td><input type="checkbox" name="student_ids[]" value="<?php echo (int) $student['id']; ?>" class="student-select" aria-label="Select admit card" <?php echo !$download_window_open ? 'disabled' : ''; ?>></td>
                                                 <td><?php echo (int) (($page - 1) * 100 + $index + 1); ?></td>
                                                 <td><?php echo html_escape($student['name']); ?></td>
                                                 <td><?php echo html_escape($student['ref_no']); ?></td>
@@ -38,10 +45,11 @@
                                                 <td><?php echo html_escape($student['batch_session']); ?></td>
                                                 <td><?php echo (int) $student['download_count']; ?></td>
                                                 <td>
-                                                    <a class="btn btn-sm btn-primary"
-                                                        href="<?php echo base_url('institution_admit_card/' . (int) $student['id']); ?>">
-                                                        Download PDF
-                                                    </a>
+                                                    <?php if ($download_window_open): ?>
+                                                        <a class="btn btn-sm btn-primary" href="<?php echo base_url('institution_admit_card/' . (int) $student['id']); ?>">Download PDF</a>
+                                                    <?php else: ?>
+                                                        <button class="btn btn-sm btn-outline-secondary" type="button" disabled>Download PDF</button>
+                                                    <?php endif; ?>
                                                 </td>
                                             </tr>
                                         <?php endforeach; ?>
@@ -50,13 +58,14 @@
                             </table>
                         </div>
                         <button class="btn btn-success" type="submit"
+                            <?php echo !$download_window_open ? 'disabled' : ''; ?>
                             onclick="return document.querySelector('.student-select:checked') !== null || (alert('Select at least one admit card to download.'), false);">
                             Download selected as ZIP
                         </button>
                         <?php echo form_close(); ?>
                         <?php if (!empty($students)): ?>
                             <?php echo form_open('institution_admit_cards/bulk'); ?>
-                            <button class="btn btn-primary" type="submit" name="download_all" value="1">
+                            <button class="btn btn-primary" type="submit" name="download_all" value="1" <?php echo !$download_window_open ? 'disabled' : ''; ?>>
                                 Download all released as ZIP
                             </button>
                             <?php echo form_close(); ?>

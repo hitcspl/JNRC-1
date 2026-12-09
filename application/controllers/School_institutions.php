@@ -155,16 +155,19 @@ class School_institutions extends CI_Controller
 		$response = array();
 		foreach ($subjects as $subject) {
 			$components = array();
-			$configuration = $subject['components']['practical'];
-			if ((int) $configuration['is_enabled'] === 1) {
-				$components['practical'] = array(
-					'max_marks' => $configuration['max_marks'],
-					'pass_marks' => $configuration['pass_marks']
-				);
+			foreach ($subject['components'] as $component => $configuration) {
+				if ((int) $configuration['is_enabled'] === 1) {
+					$components[$component] = array(
+						'max_marks' => $configuration['max_marks'],
+						'pass_marks' => $configuration['pass_marks']
+					);
+				}
 			}
 			$response[] = array(
 				'id' => (int) $subject['id'],
+				'subject_code' => $subject['subject_code'],
 				'subject_name' => $subject['subject_name'],
+				'is_internship_subject' => strpos(strtoupper(trim((string) $subject['subject_code'])), 'INT-') === 0,
 				'components' => $components
 			);
 		}
@@ -1190,7 +1193,14 @@ class School_institutions extends CI_Controller
 			$posted_id = $this->input->post($id_field, TRUE);
 			$posted_id = is_scalar($posted_id) ? trim((string) $posted_id) : '';
 			$data[$id_field] = NULL;
-			$data[$subject_field . '_practical_marks'] = NULL;
+			$mark_fields = array(
+				'practical' => $subject_field . '_practical_marks',
+				'theory' => $subject_field . '_theory_marks',
+				'internship' => $subject_field . '_term_marks'
+			);
+			foreach ($mark_fields as $mark_field) {
+				$data[$mark_field] = NULL;
+			}
 			if (!$is_new_form && $subject_name === '') {
 				continue;
 			}
@@ -1246,15 +1256,11 @@ class School_institutions extends CI_Controller
 				&& isset($existing_record[$subject_field])
 				? $existing_record[$subject_field]
 				: $subject['subject_name'];
-			$mark_field = $subject_field . '_practical_marks';
-			$raw_mark = $this->input->post($mark_field, TRUE);
-			$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
-
 			$configured = $this->db
 				->where('session_label', $session_label)
 				->where('course', $course)
 				->where('subject_id', $subject_id)
-				->where('component', 'practical')
+				->where_in('component', array('practical', 'theory', 'internship'))
 				->where('is_enabled', 1)
 				->get('internal_marks_assessments')
 				->result_array();
@@ -1264,45 +1270,58 @@ class School_institutions extends CI_Controller
 			}
 			if (empty($components)) {
 				if ($allow_unconfigured_existing && is_array($existing_record)) {
-					if ($raw_mark === '') {
-						$data[$mark_field] = NULL;
-						continue;
+					foreach ($mark_fields as $component => $mark_field) {
+						$raw_mark = $this->input->post($mark_field, TRUE);
+						$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
+						if ($raw_mark === '') {
+							continue;
+						}
+						if (
+							!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
+							|| (float) $raw_mark > 99999.99
+						) {
+							return array(
+								'ok' => FALSE,
+								'error' => ucfirst($component) . ' marks for this previous session must be between 0 and 99999.99.'
+							);
+						}
+						$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
 					}
-					if (
-						!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
-						|| (float) $raw_mark > 99999.99
-					) {
-						return array(
-							'ok' => FALSE,
-							'error' => 'Practical marks for this previous session must be between 0 and 99999.99.'
-						);
-					}
-					$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
 					continue;
 				}
 				return array(
 					'ok' => FALSE,
-					'error' => 'Internal marks are not configured for ' . $subject['subject_name'] . '. Contact the board administrator.'
+					'error' => 'Marks are not configured for ' . $subject['subject_name'] . '. Contact the board administrator.'
 				);
 			}
 
-			if (!isset($components['practical'])) {
-				if ($raw_mark !== '') {
-					return array('ok' => FALSE, 'error' => 'Marks were entered for a component that is not enabled.');
+			$component_fields = array(
+				'practical' => $subject_field . '_practical_marks',
+				'theory' => $subject_field . '_theory_marks',
+				'internship' => $subject_field . '_term_marks'
+			);
+			foreach ($component_fields as $component => $mark_field) {
+				$raw_mark = $this->input->post($mark_field, TRUE);
+				$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
+				if (!isset($components[$component])) {
+					if ($raw_mark !== '') {
+						return array('ok' => FALSE, 'error' => 'Marks were entered for a component that is not enabled.');
+					}
+					continue;
 				}
-				continue;
+				if (
+					!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
+					|| (float) $raw_mark > (float) $components[$component]['max_marks']
+				) {
+					$component_label = $component === 'internship' ? 'Internship term' : ucfirst($component);
+					return array(
+						'ok' => FALSE,
+						'error' => $component_label . ' marks for ' . $subject['subject_name']
+							. ' must be between 0 and ' . $components[$component]['max_marks'] . '.'
+					);
+				}
+				$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
 			}
-			if (
-				!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
-				|| (float) $raw_mark > (float) $components['practical']['max_marks']
-			) {
-				return array(
-					'ok' => FALSE,
-					'error' => 'Practical marks for ' . $subject['subject_name']
-						. ' must be between 0 and ' . $components['practical']['max_marks'] . '.'
-				);
-			}
-			$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
 		}
 
 		return array('ok' => TRUE, 'data' => $data, 'error' => '');

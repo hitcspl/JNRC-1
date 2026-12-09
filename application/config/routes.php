@@ -215,6 +215,7 @@ $route['generate_rollno_session'] = 'Admin/generate_rollno_session';
 $route['admin_view_exam_form'] = 'Admin/admin_view_exam_form';
 $route['get_admit_course'] = 'Admin/get_admit_course';
 $route['admin/admit-cards'] = 'Admit_cards/index';
+$route['admin/admit-cards/download-window'] = 'Admit_cards/update_download_window';
 $route['admit_card_release'] = 'Admit_cards/update_release';
 $route['admin/admit-card/(:num)'] = 'Admit_cards/admin_view/$1';
 $route['admin/admit-card-download/(:num)'] = 'Admit_cards/admin_download/$1';

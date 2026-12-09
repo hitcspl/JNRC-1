@@ -7,7 +7,7 @@
                 <?php endif; ?>
                 <div class="card">
                     <div class="card-header card-header-primary">
-                        <h4 class="card-title">Internal Marks Submission</h4>
+                        <h4 class="card-title">Practical Marks Submission</h4>
                         <p class="card-category"><?php echo html_escape($submission['institution_name_snapshot'] . ' (' . $submission['school_code'] . ')'); ?> · <?php echo html_escape($submission['course'] . ' — ' . $submission['session_label']); ?></p>
                     </div>
                     <div class="card-body">
@@ -23,8 +23,24 @@
                         <?php else: ?>
                             <h5>Marks by subject — Admin edits</h5>
                             <p class="text-muted">Admin changes take effect immediately. Enter a reason for every save; the previous and new values are recorded below.</p>
-                            <?php foreach ($assessments as $assessment): ?>
-                                <h6><?php echo html_escape($assessment['subject_code'] . ' — ' . $assessment['subject_name_snapshot'] . ' / ' . ucfirst($assessment['component'])); ?>
+                            <?php
+                            $assessments_by_component = array();
+                            $component_labels = array(
+                                'practical' => 'Practical',
+                                'theory' => 'Internship — Theory',
+                                'internship' => 'Internship — Term'
+                            );
+                            foreach ($assessments as $assessment) {
+                                $assessments_by_component[$assessment['component']][] = $assessment;
+                            }
+                            foreach (array('practical', 'internship', 'theory') as $component):
+                                if (empty($assessments_by_component[$component])) {
+                                    continue;
+                                }
+                            ?>
+                                <h5><?php echo html_escape($component_labels[$component]); ?> marks</h5>
+                                <?php foreach ($assessments_by_component[$component] as $assessment): ?>
+                                <h6><?php echo html_escape($assessment['subject_code'] . ' — ' . $assessment['subject_name_snapshot']); ?>
                                     (max <?php echo number_format((float) $assessment['max_marks'], 2); ?>)</h6>
                                 <?php if (empty($assessment['entries'])): ?>
                                     <p>No student entries have been saved for this component.</p>
@@ -61,6 +77,7 @@
                                     <?php echo form_close(); ?>
                                     <hr>
                                 <?php endif; ?>
+                                <?php endforeach; ?>
                             <?php endforeach; ?>
                         <?php endif; ?>
 

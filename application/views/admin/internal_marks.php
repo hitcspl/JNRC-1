@@ -7,8 +7,8 @@
                 <?php endif; ?>
                 <div class="card">
                     <div class="card-header card-header-primary">
-                        <h4 class="card-title">Internal Marks</h4>
-                        <p class="card-category">Configure subject components and entry windows, review institution submissions, and export marks.</p>
+                        <h4 class="card-title">Practical Marks</h4>
+                        <p class="card-category">Configure practical marks and the separate GNM third-year internship theory and term marks, review institution submissions, and export marks.</p>
                     </div>
                     <div class="card-body">
                         <p><a class="btn btn-primary" href="<?php echo base_url('admin/internal-marks/configure'); ?>">Configure Assessments &amp; Entry Windows</a></p>
@@ -58,7 +58,7 @@
                             </div>
                         </form>
                         <p class="mt-3">
-                            <a class="btn btn-success" href="<?php echo base_url('admin/internal-marks/export?' . http_build_query($filters)); ?>">Export filtered marks to Excel-compatible CSV</a>
+                            <a class="btn btn-success" href="<?php echo base_url('admin/internal-marks/export?' . http_build_query($filters)); ?>">Download Excel workbook — separate Practical, Internship Theory, and Internship Term sheets</a>
                         </p>
                         <div class="table-responsive">
                             <table class="table table-striped">
@@ -70,7 +70,7 @@
                                 </thead>
                                 <tbody>
                                 <?php if (empty($submissions)): ?>
-                                    <tr><td colspan="7">No internal marks submissions match these filters.</td></tr>
+                                    <tr><td colspan="7">No practical marks submissions match these filters.</td></tr>
                                 <?php else: ?>
                                     <?php foreach ($submissions as $submission): ?>
                                         <tr>

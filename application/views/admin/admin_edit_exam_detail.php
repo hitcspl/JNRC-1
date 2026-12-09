@@ -21,8 +21,12 @@
 		<?php foreach($row as $ed){} ?>
 		<?php
 			$subject_assessments = array();
+			$internship_subject_ids = array();
 			foreach ($configured_subjects as $configured_subject) {
 				$subject_assessments[(int) $configured_subject['id']] = $configured_subject['components'];
+				if (strpos(strtoupper(trim($configured_subject['subject_code'])), 'INT-') === 0) {
+					$internship_subject_ids[(int) $configured_subject['id']] = TRUE;
+				}
 			}
 		?>
 		
@@ -215,7 +219,7 @@
 										<div class="material-datatables table-responsive">
 											<table class="table table-striped table-bordered " style="width: 100%">
 												<thead>
-													<tr><th>No.</th><th>Subject</th><th>Practical marks</th></tr>
+													<tr><th>No.</th><th>Subject</th><th>Practical marks</th><?php if ($ed['course'] === '3rd Year GNM'): ?><th>Internship theory marks</th><th>Internship term marks</th><?php endif; ?></tr>
 												</thead>
 												<tbody>
 													<?php for ($slot = 1; $slot <= 8; $slot++):
@@ -228,20 +232,43 @@
 														$practical_config = isset($components['practical']) && (int) $components['practical']['is_enabled'] === 1
 															? $components['practical']
 															: NULL;
+														$theory_config = isset($components['theory']) && (int) $components['theory']['is_enabled'] === 1
+															? $components['theory']
+															: NULL;
+														$term_config = isset($components['internship']) && (int) $components['internship']['is_enabled'] === 1
+															? $components['internship']
+															: NULL;
+														$is_internship_subject = isset($internship_subject_ids[$subject_id]);
+														$show_internship_columns = $ed['course'] === '3rd Year GNM';
 														$has_subject = !empty($ed[$subject_field]);
 														$mark_field = $subject_field . '_practical_marks';
+														$theory_field = $subject_field . '_theory_marks';
+														$term_field = $subject_field . '_term_marks';
+														$practical_editable = $has_subject && (!$is_internship_subject || $practical_config);
+														$theory_editable = $has_subject && $is_internship_subject && ($theory_config || !empty($ed[$theory_field]));
+														$term_editable = $has_subject && $is_internship_subject && ($term_config || !empty($ed[$term_field]));
 													?>
 														<tr>
 															<td><?php echo chr(64 + $slot); ?>.</td>
 															<td><input type="text" name="<?php echo $subject_field; ?>" value="<?php echo html_escape($ed[$subject_field]); ?>" class="form-control" readonly></td>
 															<td>
-																<input type="number" min="0" step="0.01" name="<?php echo $mark_field; ?>" value="<?php echo isset($ed[$mark_field]) ? html_escape($ed[$mark_field]) : ''; ?>" class="form-control" <?php echo $practical_config ? 'max="' . html_escape($practical_config['max_marks']) . '"' : ''; ?> <?php echo $has_subject ? '' : 'disabled'; ?>>
+																<input type="number" min="0" step="0.01" name="<?php echo $mark_field; ?>" value="<?php echo isset($ed[$mark_field]) ? html_escape($ed[$mark_field]) : ''; ?>" class="form-control" <?php echo $practical_config ? 'max="' . html_escape($practical_config['max_marks']) . '"' : ''; ?> <?php echo $practical_editable ? '' : 'disabled'; ?>>
 																<?php if ($practical_config): ?>
 																	<small class="text-muted">Maximum: <?php echo html_escape($practical_config['max_marks']); ?> · Pass: <?php echo html_escape($practical_config['pass_marks']); ?></small>
 																<?php elseif ($has_subject): ?>
 																	<small class="text-muted">No practical-marks maximum is configured for this assessment.</small>
 																<?php endif; ?>
 															</td>
+															<?php if ($show_internship_columns): ?>
+															<td>
+																<input type="number" min="0" step="0.01" name="<?php echo $theory_field; ?>" value="<?php echo isset($ed[$theory_field]) ? html_escape($ed[$theory_field]) : ''; ?>" class="form-control" <?php echo $theory_editable ? '' : 'disabled'; ?> <?php echo $theory_config ? 'max="' . html_escape($theory_config['max_marks']) . '"' : ''; ?>>
+																<?php if ($theory_config): ?><small class="text-muted">Maximum: <?php echo html_escape($theory_config['max_marks']); ?> · Pass: <?php echo html_escape($theory_config['pass_marks']); ?></small><?php endif; ?>
+															</td>
+															<td>
+																<input type="number" min="0" step="0.01" name="<?php echo $term_field; ?>" value="<?php echo isset($ed[$term_field]) ? html_escape($ed[$term_field]) : ''; ?>" class="form-control" <?php echo $term_editable ? '' : 'disabled'; ?> <?php echo $term_config ? 'max="' . html_escape($term_config['max_marks']) . '"' : ''; ?>>
+																<?php if ($term_config): ?><small class="text-muted">Maximum: <?php echo html_escape($term_config['max_marks']); ?> · Pass: <?php echo html_escape($term_config['pass_marks']); ?></small><?php endif; ?>
+															</td>
+															<?php endif; ?>
 														</tr>
 													<?php endfor; ?>
 												</tbody>

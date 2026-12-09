@@ -7,8 +7,8 @@
                 <?php endif; ?>
                 <div class="card">
                     <div class="card-header card-header-primary">
-                        <h4 class="card-title">Internal Marks Configuration</h4>
-                        <p class="card-category">Set the allowed Practical marks for each subject. Institutions enter the marks with the examination application.</p>
+                        <h4 class="card-title">Practical Marks Configuration</h4>
+                        <p class="card-category">Set practical marks for regular subjects. Third Year GNM internship subjects have separate theory and term mark settings.</p>
                     </div>
                     <div class="card-body">
                         <?php if ($session === ''): ?>
@@ -43,7 +43,7 @@
                         </div>
                         <hr>
                         <h5>Create or open a configuration</h5>
-                        <p class="text-muted">Choose the course and year for the current exam session. Enable practical marks for each subject and enter its maximum and pass marks.</p>
+                        <p class="text-muted">Choose the course and year for the current exam session. Third Year GNM includes two additional internship subjects with separate theory and term marks.</p>
                         <form method="get" action="<?php echo base_url('admin/internal-marks/configure/edit'); ?>">
                             <div class="row">
                                 <div class="col-md-4">

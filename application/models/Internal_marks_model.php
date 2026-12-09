@@ -103,7 +103,6 @@ class Internal_marks_model extends CI_Model
             FALSE
         )
             ->from('internal_marks_assessments')
-            ->where('component', 'practical')
             ->group_by(array('session_label', 'course'));
         if ($session !== NULL) {
             $this->db->where('session_label', $session);
@@ -134,6 +133,25 @@ class Internal_marks_model extends CI_Model
         return $enabled;
     }
 
+    public function get_enabled_exam_subjects($session, $course)
+    {
+        $subjects = $this->get_assessment_catalog($session, $course);
+        $enabled = array();
+        foreach ($subjects as $subject) {
+            $enabled_components = array();
+            foreach ($subject['components'] as $component => $assessment) {
+                if ((int) $assessment['is_enabled'] === 1) {
+                    $enabled_components[$component] = $assessment;
+                }
+            }
+            if (!empty($enabled_components)) {
+                $subject['components'] = $enabled_components;
+                $enabled[] = $subject;
+            }
+        }
+        return $enabled;
+    }
+
     public function get_assessment_catalog($session, $course)
     {
         $subjects = $this->db->select('id, course, year, subject_code, subject_name')
@@ -154,15 +172,22 @@ class Internal_marks_model extends CI_Model
 
         foreach ($subjects as &$subject) {
             $subject['components'] = array();
-            $subject['components']['practical'] = isset($by_subject[$subject['id']]['practical'])
-                ? $by_subject[$subject['id']]['practical']
-                : array(
-                    'id' => 0,
-                    'component' => 'practical',
-                    'max_marks' => '',
-                    'pass_marks' => '',
-                    'is_enabled' => 0
-                );
+            $is_internship_subject = strcasecmp(trim((string) $course), '3rd Year GNM') === 0
+                && strpos(strtoupper(trim((string) $subject['subject_code'])), 'INT-') === 0;
+            $components = $is_internship_subject
+                ? array('theory', 'internship')
+                : array('practical');
+            foreach ($components as $component) {
+                $subject['components'][$component] = isset($by_subject[$subject['id']][$component])
+                    ? $by_subject[$subject['id']][$component]
+                    : array(
+                        'id' => 0,
+                        'component' => $component,
+                        'max_marks' => '',
+                        'pass_marks' => '',
+                        'is_enabled' => 0
+                    );
+            }
         }
         unset($subject);
 
@@ -191,11 +216,6 @@ class Internal_marks_model extends CI_Model
             array($session, $course)
         )->row_array();
         if (!$has_marks) {
-            $mark_columns = array();
-            for ($slot = 1; $slot <= 8; $slot++) {
-                $mark_columns[] = 'sub_' . $slot . '_practical_marks IS NOT NULL';
-            }
-            $mark_condition = '(' . implode(' OR ', $mark_columns) . ')';
             $tables = $this->db->list_tables();
             foreach ($tables as $table) {
                 if (
@@ -208,6 +228,19 @@ class Internal_marks_model extends CI_Model
                 if (!in_array('sub_1_practical_marks', $fields, TRUE)) {
                     continue;
                 }
+                $mark_columns = array();
+                for ($slot = 1; $slot <= 8; $slot++) {
+                    foreach (array('practical_marks', 'theory_marks', 'term_marks') as $field_suffix) {
+                        $field = 'sub_' . $slot . '_' . $field_suffix;
+                        if (in_array($field, $fields, TRUE)) {
+                            $mark_columns[] = '`' . $field . '` IS NOT NULL';
+                        }
+                    }
+                }
+                if (empty($mark_columns)) {
+                    continue;
+                }
+                $mark_condition = '(' . implode(' OR ', $mark_columns) . ')';
                 $has_marks = $this->db->query(
                     'SELECT id FROM `' . $table . '`
                      WHERE batch_session = ? AND course = ? AND ' . $mark_condition . '
@@ -245,9 +278,14 @@ class Internal_marks_model extends CI_Model
             $new_pass = $assessment['enabled'] ? number_format((float) $assessment['pass_marks'], 2, '.', '') : '';
             $old_max = $existing && $existing['max_marks'] !== NULL ? number_format((float) $existing['max_marks'], 2, '.', '') : '';
             $old_pass = $existing && $existing['pass_marks'] !== NULL ? number_format((float) $existing['pass_marks'], 2, '.', '') : '';
+            $can_add_internship_assessment = !$existing
+                && strcasecmp(trim((string) $course), '3rd Year GNM') === 0
+                && strpos(strtoupper(trim((string) $subject['subject_code'])), 'INT-') === 0
+                && in_array($assessment['component'], array('theory', 'internship'), TRUE);
 
             if (
                 $has_marks
+                && !$can_add_internship_assessment
                 && (
                     !$existing
                     || (int) $existing['is_enabled'] !== (int) $assessment['enabled']
@@ -509,7 +547,7 @@ class Internal_marks_model extends CI_Model
         $admin_reopened = $submission && $submission['status'] === 'reopened';
         if (!$admin_reopened && !$this->window_is_open($window, $now)) {
             $this->db->trans_rollback();
-            return array('ok' => FALSE, 'error' => 'The internal marks entry window is not open.');
+            return array('ok' => FALSE, 'error' => 'The practical marks entry window is not open.');
         }
 
         $assessment = $this->db->where('id', $assessment_id)
