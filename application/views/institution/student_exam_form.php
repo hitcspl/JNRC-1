@@ -21,10 +21,35 @@
 		
 		<?php foreach($batch_session as $bs){} ?>   
 		<div class="row">
+			<div class="col-md-12">
+				<div class="card">
+					<div class="card-body">
+						<form method="get" action="<?php echo base_url('fill_exam_form'); ?>" class="form-inline">
+							<label for="exam-session-select">Choose an open exam session</label>
+							<select id="exam-session-select" class="form-control ml-2" name="session_id" required>
+								<option value="">Select session</option>
+								<?php foreach ($open_batch_sessions as $open_session) { ?>
+									<option value="<?php echo (int) $open_session['id']; ?>" <?php echo (string) $selected_session_id === (string) $open_session['id'] ? 'selected' : ''; ?>>
+										<?php echo html_escape($open_session['current_session']); ?>
+									</option>
+								<?php } ?>
+							</select>
+							<button type="submit" class="btn btn-primary ml-2">Open Session</button>
+						</form>
+						<?php if (empty($open_batch_sessions)) { ?>
+							<p class="text-warning mt-2 mb-0">There are no exam sessions open for submissions right now.</p>
+						<?php } elseif (empty($selected_session_id)) { ?>
+							<p class="text-info mt-2 mb-0">Select a session to start an exam application.</p>
+						<?php } ?>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div class="row">
 			<div class="col-md-12">  
 				<div class="card">
 					<div class="card-header-info">  
-			<span>Examination Application Form <small class="badge badge-danger">Opens <?php echo html_escape($bs['form_open']); ?> at <?php echo html_escape(isset($bs['form_open_time']) ? $bs['form_open_time'] : '00:00:00'); ?> | Closes <?php echo html_escape($bs['form_close']); ?> at <?php echo html_escape(isset($bs['form_close_time']) ? $bs['form_close_time'] : '23:59:59'); ?></small></span>
+			<span>Examination Application Form <?php if (!empty($selected_session_id)) { ?><small class="badge badge-danger"><?php echo html_escape($bs['current_session']); ?> | Opens <?php echo html_escape($bs['form_open']); ?> at <?php echo html_escape(isset($bs['form_open_time']) ? $bs['form_open_time'] : '00:00:00'); ?> | Closes <?php echo html_escape($bs['form_close']); ?> at <?php echo html_escape(isset($bs['form_close_time']) ? $bs['form_close_time'] : '23:59:59'); ?></small><?php } ?></span>
 					</div>	
 					<div class="card-body">
 						<?php
@@ -32,6 +57,7 @@
 						{
 							?>
 							<form method="post" action="<?php echo base_url('submit_exam_form');?>" enctype="multipart/form-data">  
+								<input type="hidden" name="session_id" value="<?php echo (int) $selected_session_id; ?>">
 								<div class="row">								
 									<div class="col-sm-4">
 										<div class="form-group bmd-form-group is-filled">
@@ -467,9 +493,9 @@ $(document).ready(function() {
         }
         $('#subject-load-message').text('Loading subjects and configured marks...');
         $.ajax({
-            url: '<?php echo base_url("get_subjects_by_course"); ?>',
+            url: '<?php echo html_escape(parse_url(site_url("get_subjects_by_course"), PHP_URL_PATH)); ?>',
             type: 'POST',
-            data: {course: course},
+            data: {course: course, session_id: <?php echo (int) $selected_session_id; ?>},
             dataType: 'json'
         }).done(function(response) {
             if (!Array.isArray(response)) {

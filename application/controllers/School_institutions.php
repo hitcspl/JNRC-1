@@ -113,10 +113,33 @@ class School_institutions extends CI_Controller
 		$this->login_verification();
 		$school_id=$this->session->userdata('school_id');
 		$data['institution_details']=$this->Model_school_institutions->Get_institution_details('college_list','id',$school_id);
+		$data['open_batch_sessions'] = array();
 		$session_rows = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-		$current_session = !empty($session_rows) ? $session_rows[0] : NULL;
-		$data['batch_session'] = $current_session ? array($current_session) : array();
-		$data['form_window_open'] = $this->is_exam_form_window_open($current_session);
+		foreach ($session_rows as $session_row) {
+			if ($this->is_exam_form_window_open($session_row)) {
+				$data['open_batch_sessions'][] = $session_row;
+			}
+		}
+		$selected_session_id = $this->input->get('session_id');
+		$current_session = NULL;
+		if (
+			$selected_session_id === NULL
+			&& count($data['open_batch_sessions']) === 1
+		) {
+			$current_session = $data['open_batch_sessions'][0];
+		} elseif (is_scalar($selected_session_id) && ctype_digit((string) $selected_session_id)) {
+			foreach ($data['open_batch_sessions'] as $open_session) {
+				if ((int) $open_session['id'] === (int) $selected_session_id) {
+					$current_session = $open_session;
+					break;
+				}
+			}
+		}
+		$data['selected_session_id'] = $current_session ? (int) $current_session['id'] : '';
+		$data['batch_session'] = $current_session
+			? array($current_session)
+			: array(array('form_open' => '', 'form_close' => '', 'status' => 'Expired'));
+		$data['form_window_open'] = $current_session !== NULL;
 		
 			 $data['subjects'] = $this->db->get('subjects_details_tb')->result_array();
 			 
@@ -147,10 +170,15 @@ class School_institutions extends CI_Controller
 			return;
 		}
 
-		$session_rows = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-		$session_label = !empty($session_rows[0]['current_session'])
-			? $session_rows[0]['current_session']
-			: '';
+		$session_id = $this->input->post('session_id');
+		$selected_session = is_scalar($session_id) && ctype_digit((string) $session_id)
+			? $this->db->where('id', (int) $session_id)->get('batch_session_tb')->row_array()
+			: NULL;
+		if (!$this->is_exam_form_window_open($selected_session)) {
+			show_error('Choose an exam session that is currently open.', 400);
+			return;
+		}
+		$session_label = $selected_session['current_session'];
 		$subjects = $this->Internal_marks_model->get_assessment_catalog($session_label, $course);
 		$response = array();
 		foreach ($subjects as $subject) {
@@ -194,12 +222,14 @@ class School_institutions extends CI_Controller
 // 		else
 // 		{
 			date_default_timezone_set('Asia/Kolkata');
-			$session = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-			$current_session = !empty($session) ? $session[0] : NULL;
+			$session_id = $this->input->post('session_id');
+			$current_session = is_scalar($session_id) && ctype_digit((string) $session_id)
+				? $this->db->where('id', (int) $session_id)->get('batch_session_tb')->row_array()
+				: NULL;
 			if (!$this->is_exam_form_window_open($current_session)) {
 				$_SESSION['msg'] = 'warning';
 				$_SESSION['errmsg'] = 'Examination form submission is outside the configured opening and closing times.';
-				redirect($_SERVER['HTTP_REFERER']);
+				redirect(base_url('fill_exam_form'));
 				return;
 			}
 			$batch_session = $current_session['current_session'];
@@ -208,7 +238,7 @@ class School_institutions extends CI_Controller
 			if (!$inline_marks['ok']) {
 				$_SESSION['msg'] = 'warning';
 				$_SESSION['errmsg'] = $inline_marks['error'];
-				redirect($_SERVER['HTTP_REFERER']);
+				redirect(base_url('fill_exam_form?session_id=' . (int) $current_session['id']));
 				return;
 			}
 			
@@ -511,13 +541,12 @@ class School_institutions extends CI_Controller
 			show_404();
 			return;
 		}
-		$session_rows = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-		$current_session = !empty($session_rows) ? $session_rows[0] : NULL;
 		$record = $data['exam_form'][0];
-		$data['is_historical_form'] = !empty($current_session)
-			&& $record['batch_session'] !== $current_session['current_session'];
+		$current_session = $this->db->where('current_session', $record['batch_session'])
+			->limit(1)->get('batch_session_tb')->row_array();
+		$data['is_historical_form'] = empty($current_session);
 		$assessment_session = $data['is_historical_form']
-			? $current_session['current_session']
+			? $this->Internal_marks_model->get_current_exam_session()
 			: $record['batch_session'];
 		$data['configured_subjects'] = $this->Internal_marks_model->get_assessment_catalog(
 			$assessment_session,
@@ -547,7 +576,9 @@ class School_institutions extends CI_Controller
 			}
 		}
 		$data['institution_details']=$this->Model_school_institutions->Get_institution_details('college_list','id',$school_id);
-		$data['batch_session'] = $current_session ? array($current_session) : array();
+		$data['batch_session'] = $current_session
+			? array($current_session)
+			: array(array('form_open' => '', 'form_close' => '', 'status' => 'Expired'));
 		$data['form_window_open'] = $this->is_exam_form_window_open($current_session);
 		$this->load->view('institution/include/header',$data);
 		$this->load->view('institution/view_student_exam_form');
@@ -561,7 +592,16 @@ class School_institutions extends CI_Controller
 		$school_id=$this->session->userdata('school_id');
 		$data['exam_form']=$this->Model_school_institutions->Get_institution_details('exam_form_tb','id',$id);
 		$data['institution_details']=$this->Model_school_institutions->Get_institution_details('college_list','id',$school_id);
-		$data['batch_session']= $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
+		if (!empty($data['exam_form'])) {
+			$session = $this->db->where('current_session', $data['exam_form'][0]['batch_session'])
+				->limit(1)->get('batch_session_tb')->row_array();
+			$data['batch_session'] = $session
+				? array($session)
+				: array(array('form_open' => '', 'form_close' => '', 'status' => 'Expired'));
+		} else {
+			show_404();
+			return;
+		}
 		$this->load->view('institution/include/header',$data);
 		$this->load->view('institution/pre_view_student_exam_form');
 		$this->load->view('institution/include/footer');
@@ -584,16 +624,6 @@ class School_institutions extends CI_Controller
 // 		else
 // 		{
 			date_default_timezone_set('Asia/Kolkata');
-			$session = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
-			$current_session = !empty($session) ? $session[0] : NULL;
-			if (!$this->is_exam_form_window_open($current_session)) {
-				$_SESSION['msg'] = 'warning';
-				$_SESSION['errmsg'] = 'Examination form editing is outside the configured opening and closing times.';
-				redirect($_SERVER['HTTP_REFERER']);
-				return;
-			}
-			$batch_session = $current_session['current_session'];
-			
 			// details update by this id & Value 
 			$id =$this->input->post('update_id');
 			
@@ -606,9 +636,18 @@ class School_institutions extends CI_Controller
 				return;
 			}
 			$record_session = $session[0]['batch_session'];
+			$current_session = $this->db->where('current_session', $record_session)
+				->limit(1)->get('batch_session_tb')->row_array();
+			if (!$this->is_exam_form_window_open($current_session)) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = 'Examination form editing is only available while the form window for this session is open.';
+				redirect(base_url('pre_view_exam_form/' . (int) $id));
+				return;
+			}
+			$batch_session = $record_session;
 			$course = $this->input->post('course', TRUE);
-			$is_historical_form = $record_session !== $batch_session;
-			$assessment_session = $is_historical_form ? $batch_session : $record_session;
+			$is_historical_form = FALSE;
+			$assessment_session = $record_session;
 			$inline_marks = $this->validate_inline_exam_marks(
 				$course,
 				$assessment_session,

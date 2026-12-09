@@ -4,6 +4,8 @@ class Export extends CI_Controller {
 	public function __construct()
 	{
 		parent::__construct();
+		$this->load->database();
+		$this->load->library('session');
 		$this->load->model('Export_model','export');
 	}
 	public function index()
@@ -11,10 +13,25 @@ class Export extends CI_Controller {
 		$data['exam_form_list'] = $this->export->examList();
 		$this->load->view('admin/exam_form_list',$data);
 	}
-    public function createXLS()
+    public function createXLS($session_id = NULL)
     {
-		$session = $this->export->Get_Affected_Details('batch_session_tb');
-		$batch_session = $session[0]['current_session'];
+		if ($this->session->userdata('role_admin') !== 'admin') {
+			redirect('adminjnrc', 'refresh');
+			return;
+		}
+		if ($session_id === NULL) {
+			$session = $this->db->order_by('id', 'ASC')->limit(1)->get('batch_session_tb')->row_array();
+		} elseif (ctype_digit((string) $session_id)) {
+			$session = $this->db->where('id', (int) $session_id)->get('batch_session_tb')->row_array();
+		} else {
+			show_404();
+			return;
+		}
+		if (empty($session)) {
+			show_404();
+			return;
+		}
+		$batch_session = $session['current_session'];
 		$this->load->model('Internal_marks_model');
 		$course_names = array(
 			'1st Year ANM',
@@ -127,8 +144,8 @@ class Export extends CI_Controller {
 		}
 		$output .= "</tbody></table>";
 		//print_r($output);
-		$rand = rand(1234, 9898);   
-		$fileName = "" . $rand . "_" .time() . ".xls"; 
+		$session_file_name = preg_replace('/[^A-Za-z0-9_-]+/', '_', $batch_session);
+		$fileName = "exam_forms_" . $session_file_name . "_" . time() . ".xls";
 		header('Content-Type: application/vnd.ms-excel');  
 		header('Content-Disposition: attachment;filename="'.$fileName.'"');  
 		header('Cache-Control: max-age=0'); 

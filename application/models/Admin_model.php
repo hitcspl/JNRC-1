@@ -252,6 +252,86 @@ public function Get_exam_data($table, $session, $course)
 		$row = $query->result_array();
 		return $row;
 	}
+
+	public function get_batch_sessions()
+	{
+		return $this->db->order_by('id', 'DESC')
+			->get('batch_session_tb')
+			->result_array();
+	}
+
+	public function save_batch_session($id, $data)
+	{
+		$this->db->where('current_session', $data['current_session']);
+		if ($id > 0) {
+			$this->db->where('id !=', $id);
+		}
+		if ($this->db->count_all_results('batch_session_tb') > 0) {
+			return 'duplicate';
+		}
+
+		$existing = $id > 0
+			? $this->db->where('id', $id)->get('batch_session_tb')->row_array()
+			: NULL;
+		if ($id > 0 && empty($existing)) {
+			return 'missing';
+		}
+
+		$this->db->trans_begin();
+		if ($id > 0) {
+			$this->db->where('id', $id)->update('batch_session_tb', $data);
+			$old_label = $existing['current_session'];
+			if ($old_label !== $data['current_session']) {
+				$session_tables = array(
+					'exam_form_tb' => 'batch_session',
+					'internal_marks_windows' => 'session_label',
+					'internal_marks_assessments' => 'session_label',
+					'internal_marks_submissions' => 'session_label'
+				);
+				foreach ($session_tables as $table => $column) {
+					if ($this->db->table_exists($table)) {
+						$this->db->where($column, $old_label)
+							->update($table, array($column => $data['current_session']));
+					}
+				}
+			}
+		} else {
+			$this->db->insert('batch_session_tb', $data);
+		}
+
+		if ($this->db->trans_status() === FALSE) {
+			$this->db->trans_rollback();
+			return 'failed';
+		}
+		$this->db->trans_commit();
+		return 'success';
+	}
+
+	public function delete_batch_session($id)
+	{
+		$session = $this->db->where('id', $id)->get('batch_session_tb')->row_array();
+		if (empty($session)) {
+			return 'missing';
+		}
+
+		$session_tables = array(
+			'exam_form_tb' => 'batch_session',
+			'internal_marks_windows' => 'session_label',
+			'internal_marks_assessments' => 'session_label',
+			'internal_marks_submissions' => 'session_label'
+		);
+		foreach ($session_tables as $table => $column) {
+			if (
+				$this->db->table_exists($table)
+				&& $this->db->where($column, $session['current_session'])->count_all_results($table) > 0
+			) {
+				return 'in_use';
+			}
+		}
+
+		$this->db->where('id', $id)->delete('batch_session_tb');
+		return $this->db->affected_rows() > 0 ? 'success' : 'failed';
+	}
 	
 		
 	public function GetDistinct($table,$column,$batch_session)

@@ -208,6 +208,7 @@ $route['delete_gallery/(:num)'] = 'Manage_Notification/delete_gallery/$1';
 // manage batch session.....
 $route['admin_batch_session'] = 'Admin/admin_batch_session';
 $route['update_batch_session'] = 'Admin/update_batch_session';
+$route['delete_batch_session'] = 'Admin/delete_batch_session';
 $route['create_table_session'] = 'Admin/create_table_session';
 $route['generate_rollno_session'] = 'Admin/generate_rollno_session';
 

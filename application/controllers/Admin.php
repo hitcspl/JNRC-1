@@ -20,8 +20,7 @@ class Admin extends CI_Controller
 			
 			$session = $this->Admin_model->Get_Affected_Details('batch_session_tb');
 			$current_date = date('d/m/Y');
-			if (!empty($session)) {
-				$current_session = $session[0];
+			foreach ($session as $current_session) {
 				$open = $this->parse_exam_session_boundary(
 					$current_session['form_open'],
 					isset($current_session['form_open_time']) ? $current_session['form_open_time'] : '00:00:00'
@@ -39,16 +38,10 @@ class Admin extends CI_Controller
 							'id',
 							$current_session['id']
 						);
-					} elseif ($now >= $open && $now < $close && $current_session['status'] !== 'Active') {
-						$this->Admin_model->Update_Status_Data(
-							'batch_session_tb',
-							array('status' => 'Active'),
-							'id',
-							$current_session['id']
-						);
 					}
 				}
 			}
+			$batch_session = !empty($session) ? $session[0]['current_session'] : '';
 			
 			$data['college_list'] = $this->Admin_model->Get_Affected_Details('college_list');
 			foreach($data['college_list'] as $cl)
@@ -152,7 +145,7 @@ $data['exam_form'] = count($exam_form);
 		if($_SESSION['role_admin']=='admin')
 		{
 			$data['title'] = "Manage Batch Session";
-			$data['row'] = $this->Admin_model->GetData('batch_session_tb','','');
+			$data['row'] = $this->Admin_model->get_batch_sessions();
 			$this->load->view('admin/include/header',$data);
 			$this->load->view('admin/include/sidebar');
 			$this->load->view('admin/batch_session');
@@ -168,11 +161,21 @@ $data['exam_form'] = count($exam_form);
 	{
 		if($_SESSION['role_admin']=='admin')
 		{
-			$id = $this->input->post('edit_id');
+			$raw_id = $this->input->post('edit_id');
+			if (!is_scalar($raw_id) || !ctype_digit((string) $raw_id)) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = 'Invalid exam session selection.';
+				redirect(base_url('admin_batch_session'));
+				return;
+			}
+			$id = (int) $raw_id;
+			$session_name = $this->input->post('session', TRUE);
 			$open_date = $this->input->post('open_date', TRUE);
 			$close_date = $this->input->post('close_date', TRUE);
 			$open_time = $this->input->post('open_time', TRUE);
 			$close_time = $this->input->post('close_time', TRUE);
+			$status = $this->input->post('status', TRUE);
+			$session_name = is_string($session_name) ? trim($session_name) : '';
 			$open_date = is_string($open_date) ? trim($open_date) : '';
 			$close_date = is_string($close_date) ? trim($close_date) : '';
 			$open_time = is_string($open_time) ? trim($open_time) : '';
@@ -181,33 +184,38 @@ $data['exam_form'] = count($exam_form);
 			$close_time = $this->normalize_exam_session_time($close_time);
 			$open = $this->parse_exam_session_boundary($open_date, $open_time);
 			$close = $this->parse_exam_session_boundary($close_date, $close_time);
-			if (!$open || !$close || $close <= $open) {
+			if (
+				$session_name === ''
+				|| strlen($session_name) > 100
+				|| !in_array($status, array('Active', 'Expired'), TRUE)
+				|| !$open
+				|| !$close
+				|| $close <= $open
+			) {
 				$_SESSION['msg'] = 'warning';
-				$_SESSION['errmsg'] = 'Enter valid opening and closing date-times; closing must be after opening.';
-				redirect($_SERVER['HTTP_REFERER']);
+				$_SESSION['errmsg'] = 'Enter a unique session name and valid opening and closing date-times; closing must be after opening.';
+				redirect(isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : base_url('admin_batch_session'));
 				return;
 			}
 			$data = array(
-				'current_session' => $this->input->post('session'),
+				'current_session' => $session_name,
 				'form_open' => $open_date,
 				'form_open_time' => $open_time,
 				'form_close' => $close_date,
 				'form_close_time' => $close_time,
-				'status' => $this->input->post('status')
-			);			
-			$check_update = $this->Admin_model->Update_Notification_Data('batch_session_tb',$data,$id);
-			if($check_update==true)		
-			{
-				$_SESSION['msg']="success";
-				$_SESSION['errmsg']="Batch Session Update Successfully...";
-				redirect($_SERVER['HTTP_REFERER']);
-			}
-			else
-			{
-				$_SESSION['msg']="danger";
-				$_SESSION['errmsg']="Batch Session  Update Failed. Due To Internal Server Error";
-				redirect($_SERVER['HTTP_REFERER']);
-			}
+				'status' => $status
+			);
+			$result = $this->Admin_model->save_batch_session($id, $data);
+			$messages = array(
+				'success' => array('success', $id > 0 ? 'Exam session updated successfully.' : 'Exam session created successfully.'),
+				'duplicate' => array('warning', 'A session with that name already exists.'),
+				'missing' => array('warning', 'The selected exam session no longer exists.'),
+				'failed' => array('danger', 'The exam session could not be saved.')
+			);
+			$message = isset($messages[$result]) ? $messages[$result] : $messages['failed'];
+			$_SESSION['msg'] = $message[0];
+			$_SESSION['errmsg'] = $message[1];
+			redirect(isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : base_url('admin_batch_session'));
 		}
 		else
 		{
@@ -215,6 +223,33 @@ $data['exam_form'] = count($exam_form);
 			redirect('adminjnrc','refresh');
 		} 
 		
+	}
+
+	public function delete_batch_session()
+	{
+		if ($_SESSION['role_admin'] !== 'admin') {
+			$_SESSION['role_admin'] = '';
+			redirect('adminjnrc', 'refresh');
+			return;
+		}
+
+		$id = $this->input->post('session_id');
+		if (!is_scalar($id) || !ctype_digit((string) $id) || (int) $id < 1) {
+			$result = 'missing';
+		} else {
+			$result = $this->Admin_model->delete_batch_session((int) $id);
+		}
+
+		$messages = array(
+			'success' => array('success', 'Exam session deleted successfully.'),
+			'missing' => array('warning', 'The selected exam session no longer exists.'),
+			'in_use' => array('warning', 'This session has exam forms or marks data and cannot be deleted.'),
+			'failed' => array('danger', 'The exam session could not be deleted.')
+		);
+		$message = isset($messages[$result]) ? $messages[$result] : $messages['failed'];
+		$_SESSION['msg'] = $message[0];
+		$_SESSION['errmsg'] = $message[1];
+		redirect(isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : base_url('admin_batch_session'));
 	}
 
 	private function normalize_exam_session_time($time)
@@ -255,40 +290,21 @@ $data['exam_form'] = count($exam_form);
 	{
 		if($_SESSION['role_admin']=='admin')
 		{
-			$session = $this->input->post('session');
-			
-			//change every year
-			if($session == "October 2022"){
-			    $admitCardRollSequence = '22/Oct';
+			$session = $this->input->post('session', TRUE);
+			$session_exists = is_string($session)
+				? $this->db->where('current_session', $session)->count_all_results('batch_session_tb')
+				: 0;
+			if (
+				$session_exists < 1
+				|| !preg_match('/\A(April|October)\s+(\d{4})\z/', $session, $session_parts)
+			) {
+				$_SESSION['msg'] = 'warning';
+				$_SESSION['errmsg'] = 'Choose a configured April or October exam session before generating roll numbers.';
+				redirect(base_url('admin_batch_session'));
+				return;
 			}
-			if($session == "April 2023"){
-			    $admitCardRollSequence = '23/Apr';
-			}
-			if($session == "October 2023"){
-			    $admitCardRollSequence = '23/Oct';
-			}
-			if($session == "April 2024"){
-			    $admitCardRollSequence = '24/Apr';
-			}
-			if($session == "October 2024"){
-			    $admitCardRollSequence = '24/Oct';
-			}
-			if($session == "April 2025"){
-                $admitCardRollSequence = '25/Apr';
-            }
-
-            if($session == "October 2025"){
-                $admitCardRollSequence = '25/Oct';
-            }
-                        if($session == "April 2026"){
-                $admitCardRollSequence = '26/Apr';
-            }
-            
-            if($session == "October 2026"){
-                $admitCardRollSequence = '26/Oct';
-            }
-
-			
+			$admitCardRollSequence = substr($session_parts[2], -2) . '/'
+				. ($session_parts[1] === 'April' ? 'Apr' : 'Oct');
 			
 			// 1st Year ANM Roll Number......
 			$course = '1st Year ANM';

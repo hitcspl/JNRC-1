@@ -20,9 +20,10 @@ class Export_model extends CI_model{
 	}
 	public function Get_exam_data($table,$session,$course)
 	{
-// 		$query = $this->db->query("select * from $table where batch_session='$session' and course='$course'  ORDER by roll_id ASC  ");
-// tausif
-		$query = $this->db->query("SELECT * FROM $table WHERE batch_session = '$session' AND course = '$course' AND date > '2026-08-21' ORDER BY roll_id ASC;");
+		$query = $this->db->where('batch_session', $session)
+			->where('course', $course)
+			->order_by('roll_id', 'ASC')
+			->get($table);
 		$row = $query->result();
 		return $row;
 	}
