@@ -32,7 +32,7 @@ user_guide_src/cilexer/pycilexer.egg-info/*
 
 /public_ftp
 uploads/exam_form/*
-
+*.zip
 *.sql
 !database/migrations/202612040001_add_inline_exam_marks.sql
 !database/migrations/202612090001_add_internship_marks_and_admit_card_download_window.sql
