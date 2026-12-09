@@ -70,12 +70,13 @@ function normalize_subject($subject) {
 				<td colspan="3" valign="top">
                      <table style="width: 100%">
                     <tr>
-                        <td colspan="3" align="center"><b>SUBJECT & DATE OF EXAMINATION</b></td>
+                         <td colspan="4" align="center"><b>SUBJECT & DATE OF EXAMINATION</b></td>
                     </tr>
                     <tr>
-                        <th style="text-align:left;">Subject</th>
-                        <th style="text-align:left;">Date</th>
-                        <th style="text-align:left;">Time</th>
+                         <th style="text-align:left; width:40%;">Subject</th>
+                         <th style="text-align:left; width:16%;">Date</th>
+                         <th style="text-align:left; width:16%;">Time</th>
+                         <th style="text-align:left; width:28%;">Invigilator's Signature</th>
                     </tr>
                 
                     <?php 
@@ -130,6 +131,7 @@ function normalize_subject($subject) {
                             <td>
                                 <?= ($sub['time'] !== '00:00:00') ? date('h:i A', strtotime($sub['time'])) : '' ?>
                             </td>
+                            <td style="height:40px;"></td>
                         </tr>
                     <?php endforeach; ?>
                 </table>

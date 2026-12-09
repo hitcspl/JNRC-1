@@ -37,6 +37,7 @@
 		.subjects td, .subjects th { border: 1px solid #555; }
 		.subjects-cell { vertical-align: top; }
 		.subjects th { background: #f0f0f0; text-align: left; }
+		.subjects .invigilator-signature-cell { height: 40px; }
 		.signatures { margin-top: 34px; }
 		.signatures td { text-align: center; vertical-align: bottom; }
 		.signature-image { width: 100%; height: 35px; }
@@ -222,14 +223,15 @@ $reg_sign = ac_pick(
 		<tr>
 			<td class="subjects-cell" colspan="12">
 				<table class="subjects">
-					<tr><td class="section-title" colspan="3">SUBJECT &amp; DATE OF EXAMINATION</td></tr>
+					<tr><td class="section-title" colspan="4">SUBJECT &amp; DATE OF EXAMINATION</td></tr>
 					<tr>
-						<th style="width: 60%;">Subject</th>
-						<th style="width: 20%;">Date</th>
-						<th style="width: 20%;">Time</th>
+						<th style="width: 40%;">Subject</th>
+						<th style="width: 16%;">Date</th>
+						<th style="width: 16%;">Time</th>
+						<th style="width: 28%;">Invigilator's Signature</th>
 					</tr>
 					<?php if (empty($filtered_subjects)) { ?>
-						<tr><td colspan="3" style="text-align: center;"><i>Subject schedule not available</i></td></tr>
+						<tr><td colspan="4" style="text-align: center;"><i>Subject schedule not available</i></td></tr>
 					<?php } ?>
 					<?php foreach ($filtered_subjects as $sub):
 						$d = ac_get($sub, 'exam_date');
@@ -241,6 +243,7 @@ $reg_sign = ac_pick(
 							<td><?php echo $lab . ac_e(ac_get($sub, 'subject_name'), ''); ?></td>
 							<td><?php echo ($d !== '' && $d !== '0000-00-00') ? ac_e(date('d-m-Y', strtotime($d)), '') : ''; ?></td>
 							<td><?php echo ($t !== '' && $t !== '00:00:00') ? ac_e(date('h:i A', strtotime($t)), '') : ''; ?></td>
+							<td class="invigilator-signature-cell"></td>
 						</tr>
 					<?php endforeach; ?>
 				</table>
