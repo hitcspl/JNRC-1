@@ -260,6 +260,53 @@ public function Get_exam_data($table, $session, $course)
 			->result_array();
 	}
 
+	public function get_exam_session_options()
+	{
+		$sessions = $this->get_batch_sessions();
+		$labels = array();
+		foreach ($sessions as $session) {
+			$labels[$session['current_session']] = TRUE;
+		}
+
+		$form_sessions = $this->db->distinct()
+			->select('batch_session')
+			->where('batch_session !=', '')
+			->order_by('batch_session', 'DESC')
+			->get('exam_form_tb')
+			->result_array();
+		foreach ($form_sessions as $form_session) {
+			$label = trim($form_session['batch_session']);
+			if ($label !== '' && !isset($labels[$label])) {
+				$sessions[] = array('current_session' => $label);
+				$labels[$label] = TRUE;
+			}
+		}
+		return $sessions;
+	}
+
+	public function get_exam_school_options($session)
+	{
+		return $this->db->distinct()
+			->select('issue_by')
+			->where('batch_session', $session)
+			->where('issue_by !=', '')
+			->order_by('issue_by', 'ASC')
+			->get('exam_form_tb')
+			->result_array();
+	}
+
+	public function get_exam_course_options($session, $school_code)
+	{
+		return $this->db->distinct()
+			->select('course')
+			->where('batch_session', $session)
+			->where('issue_by', $school_code)
+			->where('course !=', '')
+			->order_by('course', 'ASC')
+			->get('exam_form_tb')
+			->result_array();
+	}
+
 	public function save_batch_session($id, $data)
 	{
 		$this->db->where('current_session', $data['current_session']);
@@ -340,22 +387,43 @@ public function Get_exam_data($table, $session, $course)
 		$row = $query->result_array();
 		return $row;
 	}
-	public function GetData3($session='',$course='',$school_code='')
+	private function apply_exam_form_list_filters($session, $course, $school_code, $search)
 	{
-		if($session!='' AND $course!='' AND $school_code!='')
-		{
-			$query = $this->db->query("select * from exam_form_tb  where batch_session='$session' and course='$course' and issue_by='$school_code' order by id desc");
+		$this->db->where('batch_session', $session);
+		if (is_string($course) && trim($course) !== '') {
+			$this->db->where('course', trim($course));
 		}
-		elseif($session!='' AND $course!='')
-		{
-			$query = $this->db->query("select * from exam_form_tb  where batch_session='$session' and course='$course' order by id desc");
+		if (is_string($school_code) && trim($school_code) !== '') {
+			$this->db->where('issue_by', trim($school_code));
 		}
-		elseif($session!='' AND $school_code!='')
-		{
-			$query = $this->db->query("select * from exam_form_tb  where batch_session='$session' and issue_by='$school_code' order by id desc");	
+		if (is_string($search) && trim($search) !== '') {
+			$search = trim($search);
+			$this->db->group_start()
+				->like('course', $search)
+				->or_like('issue_by', $search)
+				->or_like('ref_no', $search)
+				->or_like('name', $search)
+				->or_like('father_name', $search)
+				->or_like('mother_name', $search)
+				->or_like('aadhar', $search)
+				->group_end();
 		}
-		$row = $query->result_array();
-		return $row;
+	}
+
+	public function count_exam_forms($session, $course = '', $school_code = '', $search = '')
+	{
+		$this->apply_exam_form_list_filters($session, $course, $school_code, $search);
+		return (int) $this->db->count_all_results('exam_form_tb');
+	}
+
+	public function GetData3($session = '', $course = '', $school_code = '', $limit = NULL, $offset = 0, $search = '')
+	{
+		$this->apply_exam_form_list_filters($session, $course, $school_code, $search);
+		$query = $this->db->order_by('id', 'DESC');
+		if ($limit !== NULL) {
+			$query->limit((int) $limit, max(0, (int) $offset));
+		}
+		return $query->get('exam_form_tb')->result_array();
 	}
 	public function GetData4($table,$table2='',$col_name='',$id='',$id2='')
 	{

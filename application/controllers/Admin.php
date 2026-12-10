@@ -120,6 +120,7 @@ $data['exam_form'] = count($exam_form);
 			redirect('login_page','refresh');
 		}	
 	}
+
 	public function omprakash_testing()
 	{
 		$data['title'] = "Manage SQL";
@@ -421,50 +422,125 @@ $data['exam_form'] = count($exam_form);
 		} 
 	}
 	
-	public function admin_view_exam_form()
+public function admin_view_exam_form()
 	{
 		if($_SESSION['role_admin']=='admin')
 		{	
-			$session = $this->Admin_model->Get_Affected_Details('batch_session_tb');
-			$batch_session=$session[0]['current_session'];
-			
-			$session = $this->input->post('session');
-			$course_type = $this->input->post('course_type');
-			$school_code = $this->input->post('school_code');
-			$limit = $this->input->post('limit');
-			if($this->input->post('submit')=='Search')
-			{								
-				$data['row'] = $this->Admin_model->GetData3($session,$course_type,$school_code);	
-				$data['batch_session_year']=$this->Admin_model->Get_distinct_institution_details('exam_form_tb','batch_session');				
-				$data['code'] = $this->Admin_model->GetDistinct('exam_form_tb','issue_by',$batch_session);
-				$data['title'] = "Examination Form Search Results";	
-				$data['card_title'] = "By School Code ".$school_code." And  Course ".$course_type."";
+			$session_rows = $this->Admin_model->get_exam_session_options();
+			$session = $this->input->get('session', TRUE);
+			$session = is_string($session) ? trim($session) : '';
+			$course_type = $this->input->get('course_type', TRUE);
+			$school_code = $this->input->get('school_code', TRUE);
+			$search = $this->input->get('search', TRUE);
+			$course_type = is_string($course_type) ? trim($course_type) : '';
+			$school_code = is_string($school_code) ? trim($school_code) : '';
+			$search = is_string($search) ? trim($search) : '';
+			$submit = $this->input->get('submit', TRUE);
+			$page = max(1, (int) $this->input->get('page'));
+			$per_page = 50;
+			$total_rows = 0;
+			$total_pages = 1;
+			$session_exists = FALSE;
+			foreach ($session_rows as $session_row) {
+				if ($session_row['current_session'] === $session) {
+					$session_exists = TRUE;
+					break;
+				}
 			}
-			elseif($this->input->post('submit')=='Get_Admit_Card') 
-			{
-				$this->session->set_userdata(array(
-					'session' 	=> 	$session,
-					'course_type' 	=> 	$course_type,
-					'school_code'	=>	$school_code,
-					'limit'	=>	$limit,
-					 'center_id'     => $this->input->post('center_id')  // ✅ Add this line
-				));	
-				redirect(base_url('get_admit_course'));				
+			$school_options = $session_exists
+				? $this->Admin_model->get_exam_school_options($session)
+				: array();
+			$available_school_codes = array_column($school_options, 'issue_by');
+			if ($school_code !== '' && !in_array($school_code, $available_school_codes, TRUE)) {
+				$school_code = '';
 			}
-			else
-			{
-				$data['row'] = $this->Admin_model->GetDataLast50('exam_form_tb');
-				$data['batch_session_year']=$this->Admin_model->Get_distinct_institution_details('exam_form_tb','batch_session');
-				$data['code'] = $this->Admin_model->GetDistinct('exam_form_tb','issue_by',$batch_session);
-				$data['title'] = "Examination Form  Lists";					
-				$data['card_title'] = "Last 100 Form Detail";					
+			$course_options = $school_code !== ''
+				? $this->Admin_model->get_exam_course_options($session, $school_code)
+				: array();
+			$available_courses = array_column($course_options, 'course');
+			if ($course_type !== '' && !in_array($course_type, $available_courses, TRUE)) {
+				$course_type = '';
 			}
 
-			$this->load->model('Internal_marks_model');
-			$assessment_session = !empty($batch_session) ? $batch_session : $session;
-			$practical_data = $this->get_admin_exam_list_practical_data($data['row'], $assessment_session);
-			$data['practical_subject_columns'] = $practical_data['columns'];
-			$data['practical_marks_by_record'] = $practical_data['marks_by_record'];
+			$data['row'] = array();
+			$data['batch_session_year'] = $session_rows;
+			$data['school_options'] = $school_options;
+			$data['course_options'] = $course_options;
+			$data['selected_session'] = $session_exists ? $session : '';
+			$data['selected_school_code'] = $school_code;
+			$data['selected_course_type'] = $course_type;
+			$data['search'] = $search;
+			$data['title'] = 'Examination Form Lists';
+			$data['card_title'] = 'Choose an exam session to view forms';
+
+			if ($submit === 'Search') {
+				if (!$session_exists) {
+					$_SESSION['msg'] = 'warning';
+					$_SESSION['errmsg'] = 'Choose a valid exam session before viewing forms.';
+				} else {
+					$total_rows = $this->Admin_model->count_exam_forms($session, $course_type, $school_code, $search);
+					$total_pages = max(1, (int) ceil($total_rows / $per_page));
+					$page = min($page, $total_pages);
+					$data['row'] = $this->Admin_model->GetData3(
+						$session,
+						$course_type,
+						$school_code,
+						$per_page,
+						($page - 1) * $per_page,
+						$search
+					);
+					$data['card_title'] = 'Session: ' . $session;
+					if (!empty($school_code)) {
+						$data['card_title'] .= ' | School: ' . $school_code;
+					}
+					if (!empty($course_type)) {
+						$data['card_title'] .= ' | Course: ' . $course_type;
+					}
+				}
+			}
+			elseif ($submit === 'Get_Admit_Card') {
+				$center_id = $this->input->post('center_id');
+				$center_exists = is_scalar($center_id)
+					&& ctype_digit((string) $center_id)
+					&& $this->db->where('id', (int) $center_id)->count_all_results('center_tb') > 0;
+				if (
+					!$session_exists
+					|| !is_string($school_code)
+					|| trim($school_code) === ''
+					|| !is_string($course_type)
+					|| trim($course_type) === ''
+					|| !$center_exists
+				) {
+					$_SESSION['msg'] = 'warning';
+					$_SESSION['errmsg'] = 'Choose a valid session, school, course, and center.';
+				} else {
+					$this->session->set_userdata(array(
+						'session' => $session,
+						'course_type' => $course_type,
+						'school_code' => $school_code,
+						'center_id' => (int) $center_id
+					));
+					redirect(base_url('get_admit_course'));
+					return;
+				}
+			}
+
+			$data['page'] = $page;
+			$data['per_page'] = $per_page;
+			$data['total_pages'] = $total_pages;
+			$data['total_rows'] = $total_rows;
+
+			$data['practical_subject_columns'] = array();
+			$data['practical_marks_by_record'] = array();
+			if (!empty($data['row']) && !empty($data['selected_session'])) {
+				$this->load->model('Internal_marks_model');
+				$practical_data = $this->get_admin_exam_list_practical_data(
+					$data['row'],
+					$data['selected_session']
+				);
+				$data['practical_subject_columns'] = $practical_data['columns'];
+				$data['practical_marks_by_record'] = $practical_data['marks_by_record'];
+			}
 			
 			$data['centers'] = $this->db->get('center_tb')->result();
 			
@@ -524,21 +600,36 @@ $data['exam_form'] = count($exam_form);
 		} 
 	}
 	public function fetch_session()
-    {
-    	$session = $this->input->post('session');
-    	$data = $this->Admin_model->Get_distinct_code_details('exam_form_tb','issue_by','batch_session',$session);
-		echo "<option value=''>Choose School Code</option>";
-		foreach($data as $val)
+	{
+		$session = $this->input->post('session', TRUE);
+		$session = is_string($session) ? trim($session) : '';
+		$data = $session !== '' ? $this->Admin_model->get_exam_school_options($session) : array();
+		echo '<option value="">All Schools</option>';
+		foreach ($data as $school)
 		{
-			?>
-<option value="<?php echo $val['issue_by'];?>"><?php echo $val['issue_by'];?></option>
-<?php
+			echo '<option value="' . html_escape($school['issue_by']) . '">'
+				. html_escape($school['issue_by']) . '</option>';
 		}
-    }
+	}
 	
 	public function fetch_course()
-    {
-    	$school_code = $this->input->post('school_code');
+	{
+		$session = $this->input->post('session', TRUE);
+		$session = is_string($session) ? trim($session) : '';
+		$school_code = $this->input->post('school_code', TRUE);
+		$school_code = is_string($school_code) ? trim($school_code) : '';
+		if ($session !== '') {
+			$data = $school_code !== ''
+				? $this->Admin_model->get_exam_course_options($session, $school_code)
+				: array();
+			echo '<option value="">All Courses</option>';
+			foreach ($data as $course) {
+				echo '<option value="' . html_escape($course['course']) . '">'
+					. html_escape($course['course']) . '</option>';
+	}
+			return;
+		}
+
 		$data = $this->Admin_model->GetDataSelected('course_type','college_list','school_code',$school_code);
 		echo "<option value=''>Choose Batch Year</option>";
 		foreach($data as $value)

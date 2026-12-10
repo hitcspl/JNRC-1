@@ -41,6 +41,7 @@ window.setTimeout(function()
 <script>
 $(document).ready(function() 
 {
+	if (!$('#datatables').hasClass('exam-form-table')) {
 	var csvExportColumns = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 	var excelExportColumns = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
 	if ($('#datatables').hasClass('exam-form-table')) {
@@ -115,6 +116,7 @@ $(document).ready(function()
 			searchPlaceholder: "Search records",
 		}
 	});
+	}
 
 	var table = $('#datatable').DataTable();
 
