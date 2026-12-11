@@ -90,7 +90,7 @@
 							?>
 							<div class="mb-2">
 								<a class="btn btn-sm btn-info" href="<?php echo base_url('export/admin-exam-forms/csv?' . http_build_query($export_query)); ?>">Export all matching CSV</a>
-								<a class="btn btn-sm btn-success" href="<?php echo base_url('export/admin-exam-forms/xls?' . http_build_query($export_query)); ?>">Export all matching Excel</a>
+								<a class="btn btn-sm btn-success" href="<?php echo base_url('export/admin-exam-forms/excel?' . http_build_query($export_query)); ?>">Export all matching Excel</a>
 							</div>
 						<?php endif; ?>
 						<div class="material-datatables table-responsive">

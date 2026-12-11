@@ -214,7 +214,9 @@ $route['generate_rollno_session'] = 'Admin/generate_rollno_session';
 
 // manage View All Exam Form......
 $route['admin_view_exam_form'] = 'Admin/admin_view_exam_form';
-$route['export/admin-exam-forms/(:any)'] = 'Export/admin_exam_forms/$1';
+$route['export/admin-exam-forms/csv'] = 'Export/admin_exam_forms/csv';
+$route['export/admin-exam-forms/xls'] = 'Export/admin_exam_forms/xls';
+$route['export/admin-exam-forms/excel'] = 'Export/admin_exam_forms/xls';
 $route['get_admit_course'] = 'Admin/get_admit_course';
 $route['admin/admit-cards'] = 'Admit_cards/index';
 $route['admin/admit-cards/download-window'] = 'Admit_cards/update_download_window';

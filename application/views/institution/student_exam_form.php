@@ -770,7 +770,7 @@ $(document).ready(function() {
 													<tr>
 														<th rowspan="2">#</th>
 														<th rowspan="2">SUBJECT</th>
-														<th colspan="3">NUMBER OF LECTURES</th>
+									Practical Marks					<th colspan="3">NUMBER OF LECTURES</th>
 													</tr>
 													<tr>
 														<th>DELIVERED</th>
