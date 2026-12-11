@@ -30,7 +30,7 @@
 			<div class="col-md-12">  
 				<div class="card">
 					<div class="card-header-warning">
-						<span>Edit Examination Application Form <small class="badge badge-danger">Opens <?php echo html_escape($bs['form_open']); ?> at <?php echo html_escape(isset($bs['form_open_time']) ? $bs['form_open_time'] : '00:00:00'); ?> ( Last Date Without Fine 02/02/2024 ) AND ( Last Date With Fine 04/02/2024 ) Closes <?php echo html_escape($bs['form_close']); ?> at <?php echo html_escape(isset($bs['form_close_time']) ? $bs['form_close_time'] : '23:59:59'); ?></small></span>
+						<span>Edit Examination Application Form <small class="badge badge-danger">Opens <?php echo html_escape($bs['form_open']); ?> at <?php echo html_escape(isset($bs['form_open_time']) ? $bs['form_open_time'] : '00:00:00'); ?> | Closes <?php echo html_escape($bs['form_close']); ?> at <?php echo html_escape(isset($bs['form_close_time']) ? $bs['form_close_time'] : '23:59:59'); ?></small></span>
 					</div>	
 					<div class="card-body">
 						<?php

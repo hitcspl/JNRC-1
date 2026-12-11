@@ -165,6 +165,21 @@ class Internal_marks_model extends CI_Model
             ->where('course', $course)
             ->get('internal_marks_assessments')
             ->result_array();
+        if (empty($configured)) {
+            $source = $this->db->select('session_label')
+                ->where('course', $course)
+                ->order_by('updated_at', 'DESC')
+                ->order_by('id', 'DESC')
+                ->limit(1)
+                ->get('internal_marks_assessments')
+                ->row_array();
+            if ($source) {
+                $configured = $this->db->where('session_label', $source['session_label'])
+                    ->where('course', $course)
+                    ->get('internal_marks_assessments')
+                    ->result_array();
+            }
+        }
         $by_subject = array();
         foreach ($configured as $assessment) {
             $by_subject[$assessment['subject_id']][$assessment['component']] = $assessment;

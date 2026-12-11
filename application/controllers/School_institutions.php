@@ -1199,6 +1199,12 @@ class School_institutions extends CI_Controller
 		) {
 			return array('ok' => FALSE, 'error' => 'Choose a course assigned to your institution.');
 		}
+		$effective_assessments = array();
+		if ($is_new_form) {
+			foreach ($this->Internal_marks_model->get_assessment_catalog($session_label, $course) as $configured_subject) {
+				$effective_assessments[(int) $configured_subject['id']] = $configured_subject['components'];
+			}
+		}
 
 		$selected_slots = array();
 		$posted_slots = $this->input->post('selected_subjects');
@@ -1295,17 +1301,28 @@ class School_institutions extends CI_Controller
 				&& isset($existing_record[$subject_field])
 				? $existing_record[$subject_field]
 				: $subject['subject_name'];
-			$configured = $this->db
-				->where('session_label', $session_label)
-				->where('course', $course)
-				->where('subject_id', $subject_id)
-				->where_in('component', array('practical', 'theory', 'internship'))
-				->where('is_enabled', 1)
-				->get('internal_marks_assessments')
-				->result_array();
-			$components = array();
-			foreach ($configured as $assessment) {
-				$components[$assessment['component']] = $assessment;
+			if ($is_new_form) {
+				$components = isset($effective_assessments[$subject_id])
+					? $effective_assessments[$subject_id]
+					: array();
+				foreach ($components as $component => $assessment) {
+					if ((int) $assessment['is_enabled'] !== 1) {
+						unset($components[$component]);
+					}
+				}
+			} else {
+				$configured = $this->db
+					->where('session_label', $session_label)
+					->where('course', $course)
+					->where('subject_id', $subject_id)
+					->where_in('component', array('practical', 'theory', 'internship'))
+					->where('is_enabled', 1)
+					->get('internal_marks_assessments')
+					->result_array();
+				$components = array();
+				foreach ($configured as $assessment) {
+					$components[$assessment['component']] = $assessment;
+				}
 			}
 			if (empty($components)) {
 				if ($allow_unconfigured_existing && is_array($existing_record)) {
