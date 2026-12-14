@@ -120,6 +120,7 @@
 									foreach ($row as $key)
 									{
 										$folder = 'uploads/exam_form/'.$key['ref_no'].'/';
+										$candidate_photo = exam_form_upload_url($key['ref_no'], isset($key['img1']) ? $key['img1'] : '');
 										?>
 										<tr>
 											<td><?php echo $i; ?></td>
@@ -133,7 +134,20 @@
 											<td><?php echo html_escape($key['dob']); ?></td>
 											<td><?php echo html_escape($key['train_school']); ?></td>
 											<td><?php echo html_escape($key['medium_exam']); ?></td>
-											<td><img class="img-responsive img-thumbnail" loading="lazy" src="<?php echo base_url($folder.$key['img1']); ?>" style="height:70px;"></td>
+											<td>
+												<?php if ($candidate_photo !== ''): ?>
+													<?php if (exam_form_upload_is_pdf(isset($key['img1']) ? $key['img1'] : '')): ?>
+														<a href="<?php echo html_escape($candidate_photo); ?>" class="btn btn-sm btn-info" target="_blank" rel="noopener">View photo PDF</a>
+													<?php else: ?>
+														<a href="<?php echo html_escape($candidate_photo); ?>" target="_blank" rel="noopener">
+															<img class="img-responsive img-thumbnail" loading="lazy" src="<?php echo html_escape($candidate_photo); ?>" alt="Candidate photo" style="height:70px;" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+															<span class="text-muted" hidden>Image unavailable</span>
+														</a>
+													<?php endif; ?>
+												<?php else: ?>
+													<span class="text-muted">No image available</span>
+												<?php endif; ?>
+											</td>
 											<td><a href="<?php echo base_url($folder.$key['passing_marksheet']); ?>" class="btn btn-sm btn-info btn-block" target="_blank">Marksheet</a></td>
 											<td>
 												<a href="<?php echo base_url($folder.$key['file1']); ?>" class="btn btn-sm btn-info btn-block" target="_blank">Matric</a>

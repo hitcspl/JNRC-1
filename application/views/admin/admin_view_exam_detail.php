@@ -174,8 +174,34 @@
 								</div>
 								<div class="col-sm-4">
 									<h4 class="text-danger" style="font-weight: 800;">Candidate Photo / Signature  :-</h4><hr>
-									<img class="img-fluid img-thumbnail" src="<?php echo base_url('uploads/exam_form/'.$key['ref_no'].'/'.$key['img1'].''); ?>" style="height:100px">
-									<img class="img-fluid img-thumbnail" src="<?php echo base_url('uploads/exam_form/'.$key['ref_no'].'/'.$key['img2'].''); ?>" style="height:100px">
+									<?php $candidate_photo = exam_form_upload_url($key['ref_no'], isset($key['img1']) ? $key['img1'] : ''); ?>
+									<?php if ($candidate_photo !== ''): ?>
+										<?php if (exam_form_upload_is_pdf(isset($key['img1']) ? $key['img1'] : '')): ?>
+											<a href="<?php echo html_escape($candidate_photo); ?>" target="_blank" rel="noopener">Open candidate photo PDF</a>
+											<iframe src="<?php echo html_escape($candidate_photo); ?>" title="Candidate photo PDF" style="width:100%;height:180px;border:0;"></iframe>
+										<?php else: ?>
+											<a href="<?php echo html_escape($candidate_photo); ?>" target="_blank" rel="noopener">
+												<img class="img-fluid img-thumbnail" src="<?php echo html_escape($candidate_photo); ?>" alt="Candidate photo" style="height:100px" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+												<span class="text-muted" hidden>Photo unavailable</span>
+											</a>
+										<?php endif; ?>
+									<?php else: ?>
+										<span class="text-muted">No photo available</span>
+									<?php endif; ?>
+									<?php $candidate_signature = exam_form_upload_url($key['ref_no'], isset($key['img2']) ? $key['img2'] : ''); ?>
+									<?php if ($candidate_signature !== ''): ?>
+										<?php if (exam_form_upload_is_pdf(isset($key['img2']) ? $key['img2'] : '')): ?>
+											<a href="<?php echo html_escape($candidate_signature); ?>" target="_blank" rel="noopener">Open candidate signature PDF</a>
+											<iframe src="<?php echo html_escape($candidate_signature); ?>" title="Candidate signature PDF" style="width:100%;height:180px;border:0;"></iframe>
+										<?php else: ?>
+											<a href="<?php echo html_escape($candidate_signature); ?>" target="_blank" rel="noopener">
+												<img class="img-fluid img-thumbnail" src="<?php echo html_escape($candidate_signature); ?>" alt="Candidate signature" style="height:100px" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+												<span class="text-muted" hidden>Signature unavailable</span>
+											</a>
+										<?php endif; ?>
+									<?php else: ?>
+										<span class="text-muted">No signature available</span>
+									<?php endif; ?>
 								</div>
 							</div>
 							<?php 

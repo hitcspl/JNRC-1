@@ -569,12 +569,12 @@ $(document).ready(function() {
 									</div>
 									<div class="col-sm-6">																	
 										<label class="bmd-label-floating">Candidate Photo :  (Max size 50 KB in .jpg or .png format) <small class="text-danger">*</small></label>
-										<input type="file" class="form-control"  name="candidate" id="img1" onchange="readURL(this);" required="" autocomplete="off" >
+										<input type="file" class="form-control"  name="candidate" id="img1" accept="image/jpeg,image/png" onchange="readURL(this);" required="" autocomplete="off" >
 										<img id="blah" class="img-thumbnail img-fluid"/>
 									</div>
 									<div class="col-sm-6">																	
 										<label class="bmd-label-floating">Candidate Signature : (Max size 30 KB in .jpg or .png format)<small class="text-danger">*</small></label>
-										<input type="file" class="form-control"  name="signature" id="img2" onchange="readURL1(this);" required="" autocomplete="off" >
+										<input type="file" class="form-control"  name="signature" id="img2" accept="image/jpeg,image/png" onchange="readURL1(this);" required="" autocomplete="off" >
 										<img id="blah1" class="img-thumbnail img-fluid"/>
 									</div>	
 									<div class="col-sm-12 mt-3"><hr>									

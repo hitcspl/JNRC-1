@@ -8,7 +8,7 @@ class Admin extends CI_Controller
 		parent::__construct();			
 		$this->load->database();
 		$this->load->library('session');		
-		$this->load->helper(array('form','url','cookie'));
+		$this->load->helper(array('form','url','cookie','exam_form'));
 		$this->load->library('form_validation');
 		$this->load->model('Admin_model');
 	}
@@ -953,7 +953,7 @@ public function get_admit_course()
 				}
 				$ref_no=$existing_record['ref_no'];
 				$config['upload_path'] = 'uploads/exam_form/'.$ref_no; 
-				$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+				$config['allowed_types'] = 'jpg|png|jpeg';
 				$config['max_size'] = '1024000';
 				$this->load->library('upload',$config);
 				
@@ -1002,6 +1002,8 @@ public function get_admit_course()
 					$signature=$this->input->post('old_signature');
 				}
 				
+				$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+				$this->upload->initialize($config);
 				// Matric Verification Report
 				if (!empty($_FILES['matric']['name'])) 
 				{	

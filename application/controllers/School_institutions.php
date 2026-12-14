@@ -5,7 +5,7 @@ class School_institutions extends CI_Controller
 	public function __construct()
 	{
 		parent::__construct();
-		$this->load->helper(array('form','url'));
+		$this->load->helper(array('form','url','exam_form'));
 		$this->load->library('form_validation');
 		$this->load->model('Dashboard_model');
 		$this->load->model('Affiliation_model');
@@ -277,7 +277,7 @@ class School_institutions extends CI_Controller
 			}
 			
 			$config['upload_path'] = 'uploads/exam_form/'.$stucode; 
-			$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+			$config['allowed_types'] = 'jpg|png|jpeg';
 			$config['max_size'] = '2048000';
 			
 			
@@ -312,6 +312,8 @@ class School_institutions extends CI_Controller
 				$_SESSION['errmsg']="Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
 				redirect($_SERVER['HTTP_REFERER']);
 			}
+			$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+			$this->upload->initialize($config);
 			// Matric Verification Report
 			if($this->upload->do_upload('matric')==true)
 			{
@@ -691,7 +693,7 @@ class School_institutions extends CI_Controller
 			}
 			$ref_no=$session[0]['ref_no'];			
 			$config['upload_path'] = 'uploads/exam_form/'.$ref_no; 
-			$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+			$config['allowed_types'] = 'jpg|png|jpeg';
 			$config['max_size'] = '10240000';
 			$this->load->library('upload',$config);
 			
@@ -740,6 +742,8 @@ class School_institutions extends CI_Controller
 				$signature=$this->input->post('old_signature');
 			}
 			
+			$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+			$this->upload->initialize($config);
 			// Matric Verification Report
 			if (!empty($_FILES['matric']['name'])) 
 			{	

@@ -221,12 +221,25 @@
 									</div>
 									<div class="col-sm-6">																	
 										<label class="bmd-label-floating">Candidate Photo :  (Max size 50 KB in .jpg or .png format) <small class="text-danger">*</small></label>
-										<input type="file" class="form-control"  name="candidate" id="img1" onchange="readURL(this);" autocomplete="off" >
+										<input type="file" class="form-control"  name="candidate" id="img1" accept="image/jpeg,image/png" onchange="readURL(this);" autocomplete="off" >
 										<input type="hidden" class="form-control"  name="old_candidate" value="<?php echo $ed['img1']; ?>"  required="" autocomplete="off" >
 										<div class="row">
 											<div class="col-sm-6">
 												<label class="bmd-label-floating">Current Candidate Photo :- </label><br>
-												<img src="<?php echo base_url('uploads/exam_form/'.$ed['ref_no'].'/'.$ed['img1'].''); ?>" class="img-thumbnail img-fluid"/>
+												<?php $current_candidate_photo = exam_form_upload_url($ed['ref_no'], isset($ed['img1']) ? $ed['img1'] : ''); ?>
+												<?php if ($current_candidate_photo !== ''): ?>
+													<?php if (exam_form_upload_is_pdf(isset($ed['img1']) ? $ed['img1'] : '')): ?>
+														<a href="<?php echo html_escape($current_candidate_photo); ?>" target="_blank" rel="noopener">Open current photo PDF</a>
+														<iframe src="<?php echo html_escape($current_candidate_photo); ?>" title="Current candidate photo PDF" style="width:100%;height:180px;border:0;"></iframe>
+													<?php else: ?>
+														<a href="<?php echo html_escape($current_candidate_photo); ?>" target="_blank" rel="noopener">
+															<img src="<?php echo html_escape($current_candidate_photo); ?>" class="img-thumbnail img-fluid" alt="Current candidate photo" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+															<span class="text-muted" hidden>Image unavailable</span>
+														</a>
+													<?php endif; ?>
+												<?php else: ?>
+													<span class="text-muted">No image available</span>
+												<?php endif; ?>
 											</div>
 											<div class="col-sm-6">
 												<label class="bmd-label-floating">New Photo :- </label><br>
@@ -238,12 +251,25 @@
 									</div>
 									<div class="col-sm-6">																	
 										<label class="bmd-label-floating">Candidate Signature : (Max size 30 KB in .jpg or .png format)<small class="text-danger">*</small></label>
-										<input type="file" class="form-control"  name="signature" id="img2" onchange="readURL1(this);" autocomplete="off" >
+										<input type="file" class="form-control"  name="signature" id="img2" accept="image/jpeg,image/png" onchange="readURL1(this);" autocomplete="off" >
 										<input type="hidden" class="form-control"  name="old_signature" value="<?php echo $ed['img2']; ?>" required="" autocomplete="off" >
 										<div class="row">
 											<div class="col-sm-6">
 												<label class="bmd-label-floating">Current Signature Photo :- </label><br>
-												<img src="<?php echo base_url('uploads/exam_form/'.$ed['ref_no'].'/'.$ed['img2'].''); ?>" class="img-thumbnail img-fluid"/>
+												<?php $current_signature_photo = exam_form_upload_url($ed['ref_no'], isset($ed['img2']) ? $ed['img2'] : ''); ?>
+												<?php if ($current_signature_photo !== ''): ?>
+													<?php if (exam_form_upload_is_pdf(isset($ed['img2']) ? $ed['img2'] : '')): ?>
+														<a href="<?php echo html_escape($current_signature_photo); ?>" target="_blank" rel="noopener">Open current signature PDF</a>
+														<iframe src="<?php echo html_escape($current_signature_photo); ?>" title="Current signature PDF" style="width:100%;height:180px;border:0;"></iframe>
+													<?php else: ?>
+														<a href="<?php echo html_escape($current_signature_photo); ?>" target="_blank" rel="noopener">
+															<img src="<?php echo html_escape($current_signature_photo); ?>" class="img-thumbnail img-fluid" alt="Current candidate signature" onerror="this.hidden=true;this.nextElementSibling.hidden=false;">
+															<span class="text-muted" hidden>Image unavailable</span>
+														</a>
+													<?php endif; ?>
+												<?php else: ?>
+													<span class="text-muted">No image available</span>
+												<?php endif; ?>
 											</div>
 											<div class="col-sm-6">
 												<label class="bmd-label-floating">New Photo :- </label><br>
