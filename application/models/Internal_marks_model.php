@@ -218,7 +218,7 @@ class Internal_marks_model extends CI_Model
             ->row_array();
     }
 
-    public function save_configuration($session, $course, $assessments, $admin_id)
+    public function save_configuration($session, $course, $assessments, $admin_id, $window)
     {
         $this->db->trans_begin();
         $now = date('Y-m-d H:i:s');
@@ -354,6 +354,29 @@ class Internal_marks_model extends CI_Model
             }
         }
 
+        $this->db->query(
+            'INSERT INTO internal_marks_windows
+                (session_label, course, starts_at, ends_at, is_open, created_by, updated_by, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+                starts_at = VALUES(starts_at),
+                ends_at = VALUES(ends_at),
+                is_open = VALUES(is_open),
+                updated_by = VALUES(updated_by),
+                updated_at = VALUES(updated_at)',
+            array(
+                $session,
+                $course,
+                $window['starts_at'],
+                $window['ends_at'],
+                (int) $window['is_open'],
+                $admin_id,
+                $admin_id,
+                $now,
+                $now
+            )
+        );
+
         $this->db->insert('internal_marks_audit', array(
             'submission_id' => NULL,
             'window_id' => NULL,
@@ -380,7 +403,26 @@ class Internal_marks_model extends CI_Model
 
     public function get_institution_contexts($course_type)
     {
-        return array();
+        $rows = $this->db->distinct()
+            ->select('w.session_label, w.course, w.starts_at, w.ends_at, w.is_open')
+            ->from('internal_marks_windows w')
+            ->join(
+                'internal_marks_assessments a',
+                'a.session_label = w.session_label AND a.course = w.course AND a.is_enabled = 1'
+            )
+            ->order_by('w.session_label', 'DESC')
+            ->order_by('w.course', 'ASC')
+            ->get()
+            ->result_array();
+
+        $course_type = is_string($course_type) ? trim($course_type) : '';
+        if ($course_type === '') {
+            return array();
+        }
+
+        return array_values(array_filter($rows, function ($context) use ($course_type) {
+            return substr($context['course'], -strlen($course_type)) === $course_type;
+        }));
     }
 
     public function get_enabled_assessments($session, $course)

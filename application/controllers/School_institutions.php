@@ -573,11 +573,18 @@ class School_institutions extends CI_Controller
 			$assessment_session,
 			$record['course']
 		);
+		$configured_subjects_by_id = array();
+		foreach ($data['configured_subjects'] as $configured_subject) {
+			$configured_subjects_by_id[(int) $configured_subject['id']] = TRUE;
+		}
 		$data['configured_subject_ids_by_slot'] = array();
 		for ($slot = 1; $slot <= 8; $slot++) {
 			$subject_field = 'sub_' . $slot;
+			$subject_id = isset($record[$subject_field . '_subject_id'])
+				? (int) $record[$subject_field . '_subject_id']
+				: 0;
 			if (
-				!empty($record[$subject_field . '_subject_id'])
+				($subject_id > 0 && isset($configured_subjects_by_id[$subject_id]))
 				|| empty($record[$subject_field])
 			) {
 				continue;

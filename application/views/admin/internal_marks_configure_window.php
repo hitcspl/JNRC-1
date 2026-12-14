@@ -19,6 +19,27 @@
                         <?php echo form_open('admin/internal-marks/configure/save'); ?>
                             <input type="hidden" name="course" value="<?php echo html_escape($course); ?>">
                                 <p class="text-muted mt-2">Assessment definitions are locked after marks have been entered for this exam session and course.</p>
+                                <h5>Institution entry window</h5>
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <label for="internal-marks-start">Opens</label>
+                                        <input class="form-control" id="internal-marks-start" type="datetime-local" name="starts_at" value="<?php echo !empty($window['starts_at']) ? html_escape(date('Y-m-d\TH:i', strtotime($window['starts_at']))) : ''; ?>" required>
+                                    </div>
+                                    <div class="col-md-4">
+                                        <label for="internal-marks-end">Closes</label>
+                                        <input class="form-control" id="internal-marks-end" type="datetime-local" name="ends_at" value="<?php echo !empty($window['ends_at']) ? html_escape(date('Y-m-d\TH:i', strtotime($window['ends_at']))) : ''; ?>" required>
+                                    </div>
+                                    <div class="col-md-4 align-self-end">
+                                        <div class="form-check">
+                                            <label class="form-check-label">
+                                                <input class="form-check-input" type="checkbox" name="is_open" value="1" <?php echo $window && (int) $window['is_open'] === 1 ? 'checked' : ''; ?>>
+                                                Allow institution mark entry during this window
+                                                <span class="form-check-sign"><span class="check"></span></span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <p class="text-muted">The entry window applies to institution draft and final submissions. Admins can still edit submitted marks from the submission review page.</p>
                                 <?php if (empty($subjects)): ?>
                                     <div class="alert alert-warning">No subjects are configured for this course/year.</div>
                                 <?php endif; ?>

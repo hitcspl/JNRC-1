@@ -63,6 +63,7 @@ class Internal_marks extends CI_Controller
             'title' => 'Configure Practical Marks',
             'session' => $session,
             'course' => $course,
+            'window' => $this->Internal_marks_model->get_window($session, $course),
             'subjects' => $this->Internal_marks_model->get_assessment_catalog($session, $course),
             'message' => $this->session->flashdata('internal_marks_message'),
             'message_type' => $this->session->flashdata('internal_marks_message_type')
@@ -88,6 +89,14 @@ class Internal_marks extends CI_Controller
         if ($session === '' || !$this->course_exists($course)) {
             $this->set_message('The current exam session or selected course is unavailable.', 'warning');
             redirect('admin/internal-marks/configure');
+            return;
+        }
+
+        $starts_at = $this->parse_local_datetime($this->post_text('starts_at'));
+        $ends_at = $this->parse_local_datetime($this->post_text('ends_at'));
+        if (!$starts_at || !$ends_at || strtotime($ends_at) <= strtotime($starts_at)) {
+            $this->set_message('Enter a valid entry-window start and end time; the end must be after the start.', 'warning');
+            redirect('admin/internal-marks/configure/edit?' . http_build_query(array('course' => $course)));
             return;
         }
 
@@ -149,7 +158,12 @@ class Internal_marks extends CI_Controller
 
         $admin_id = $this->session->userdata('uid');
         $admin_id = is_numeric($admin_id) ? (int) $admin_id : NULL;
-        if (!$this->Internal_marks_model->save_configuration($session, $course, $assessments, $admin_id)) {
+        $window = array(
+            'starts_at' => $starts_at,
+            'ends_at' => $ends_at,
+            'is_open' => $this->input->post('is_open') === '1' ? 1 : 0
+        );
+        if (!$this->Internal_marks_model->save_configuration($session, $course, $assessments, $admin_id, $window)) {
             $this->set_message('Configuration could not be saved. Assessment definitions may be locked because marks already exist.', 'danger');
         } else {
             $this->set_message('Practical and internship marks configuration saved.', 'success');
@@ -342,9 +356,6 @@ class Internal_marks extends CI_Controller
 
     public function institution_index()
     {
-        redirect('fill_exam_form');
-        return;
-
         $institution = $this->require_institution();
         if (!$institution) {
             return;
@@ -372,9 +383,6 @@ class Internal_marks extends CI_Controller
 
     public function institution_entry()
     {
-        redirect('fill_exam_form');
-        return;
-
         $institution = $this->require_institution();
         if (!$institution) {
             return;
@@ -453,9 +461,6 @@ class Internal_marks extends CI_Controller
 
     public function institution_save()
     {
-        redirect('fill_exam_form');
-        return;
-
         $institution = $this->require_institution();
         if (!$institution) {
             return;
@@ -679,6 +684,25 @@ class Internal_marks extends CI_Controller
     {
         return is_string($value)
             && preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $value) === 1;
+    }
+
+    private function parse_local_datetime($value)
+    {
+        if (!preg_match('/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\z/', $value)) {
+            return NULL;
+        }
+
+        $datetime = DateTime::createFromFormat('!Y-m-d\TH:i', $value);
+        $errors = DateTime::getLastErrors();
+        if (
+            !$datetime
+            || ($errors && ($errors['warning_count'] > 0 || $errors['error_count'] > 0))
+            || $datetime->format('Y-m-d\TH:i') !== $value
+        ) {
+            return NULL;
+        }
+
+        return $datetime->format('Y-m-d H:i:s');
     }
 
     private function spreadsheet_xml_cell($value, $numeric = FALSE)

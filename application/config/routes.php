@@ -102,6 +102,9 @@ $route['institution_session_heartbeat'] = 'School_institutions/refresh_instituti
 
 
 $route['institution_certification_details'] = 'School_institutions/institution_certification_details';
+$route['institution/internal-marks'] = 'Internal_marks/institution_index';
+$route['institution/internal-marks/entry'] = 'Internal_marks/institution_entry';
+$route['institution/internal-marks/save'] = 'Internal_marks/institution_save';
 
 $route['fill_exam_form'] = 'School_institutions/fill_exam_form';
 $route['submit_exam_form'] = 'School_institutions/submit_exam_form';

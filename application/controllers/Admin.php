@@ -1223,7 +1223,10 @@ public function get_admit_course()
 			$subject_field = 'sub_' . $slot;
 			$id_field = $subject_field . '_subject_id';
 			$subject_id = isset($record[$id_field]) ? (int) $record[$id_field] : 0;
-			if ($subject_id < 1 && !empty($record[$subject_field])) {
+			if (
+				($subject_id < 1 || !isset($subjects_by_id[$subject_id]))
+				&& !empty($record[$subject_field])
+			) {
 				$legacy_name = $this->Internal_marks_model->normalize_exam_subject_name($record[$subject_field]);
 				$matches = array();
 				foreach ($subjects as $subject) {
@@ -1355,6 +1358,10 @@ public function get_admit_course()
 			foreach ($mark_fields as $component => $field_suffix) {
 				$mark_field = $subject_field . '_' . $field_suffix;
 				$raw_mark = $this->input->post($mark_field, TRUE);
+				if ($raw_mark === NULL) {
+					$data[$mark_field] = isset($record[$mark_field]) ? $record[$mark_field] : NULL;
+					continue;
+				}
 				if (!is_scalar($raw_mark) && $raw_mark !== NULL) {
 					return array('ok' => FALSE, 'error' => 'Enter valid ' . $component . ' marks for ' . $subject_name . '.');
 				}
@@ -1372,7 +1379,12 @@ public function get_admit_course()
 					&& (int) $subject['components'][$component]['is_enabled'] === 1
 					? $subject['components'][$component]
 					: NULL;
-				if ($component !== 'practical' && !$component_config) {
+				$is_internship_subject = $subject
+					&& strpos(strtoupper(trim((string) $subject['subject_code'])), 'INT-') === 0;
+				if (
+					in_array($component, array('theory', 'internship'), TRUE)
+					&& !$is_internship_subject
+				) {
 					return array('ok' => FALSE, 'error' => ucfirst($component) . ' marks are not enabled for ' . $subject_name . '.');
 				}
 				$maximum = $component_config ? (float) $component_config['max_marks'] : 99999.99;

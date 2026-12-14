@@ -7,7 +7,7 @@
                 <?php endif; ?>
                 <div class="card">
                     <div class="card-header card-header-primary">
-                        <h4 class="card-title">Practical Marks</h4>
+                        <h4 class="card-title">Internal Marks</h4>
                         <p class="card-category">Configure practical marks and the separate GNM third-year internship theory and term marks, review institution submissions, and export marks.</p>
                     </div>
                     <div class="card-body">
