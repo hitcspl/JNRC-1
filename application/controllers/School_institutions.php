@@ -1239,7 +1239,9 @@ class School_institutions extends CI_Controller
 
 		$selected_slots = array();
 		$posted_slots = $this->input->post('selected_subjects');
-		if ($is_new_form) {
+		$has_explicit_selection = $is_new_form
+			|| $this->input->post('subject_selection_present', TRUE) === '1';
+		if ($has_explicit_selection) {
 			if (!is_array($posted_slots)) {
 				$posted_slots = array();
 			}
@@ -1254,8 +1256,11 @@ class School_institutions extends CI_Controller
 				}
 				$selected_slots[(int) $posted_slot] = TRUE;
 			}
-			if (empty($selected_slots)) {
+			if (empty($selected_slots) && $is_new_form) {
 				return array('ok' => FALSE, 'error' => 'Select at least one subject and enter its configured marks.');
+			}
+			if (empty($selected_slots) && !$is_new_form) {
+				return array('ok' => FALSE, 'error' => 'Select at least one subject for this examination form.');
 			}
 		}
 
@@ -1268,6 +1273,7 @@ class School_institutions extends CI_Controller
 			$subject_name = is_scalar($subject_name) ? trim((string) $subject_name) : '';
 			$posted_id = $this->input->post($id_field, TRUE);
 			$posted_id = is_scalar($posted_id) ? trim((string) $posted_id) : '';
+			$data[$subject_field] = NULL;
 			$data[$id_field] = NULL;
 			$mark_fields = array(
 				'practical' => $subject_field . '_practical_marks',
@@ -1277,10 +1283,10 @@ class School_institutions extends CI_Controller
 			foreach ($mark_fields as $mark_field) {
 				$data[$mark_field] = NULL;
 			}
-			if (!$is_new_form && $subject_name === '') {
+			if (!$has_explicit_selection && $subject_name === '') {
 				continue;
 			}
-			$is_selected = $is_new_form
+			$is_selected = $has_explicit_selection
 				? isset($selected_slots[$slot])
 				: ($subject_name !== '' || $posted_id !== '');
 
@@ -1301,15 +1307,14 @@ class School_institutions extends CI_Controller
 				$subject = count($matches) === 1 ? $matches[0] : NULL;
 			}
 			$historical_subject_alias = FALSE;
-			if (
-				$subject
-				&& $allow_unconfigured_existing
-				&& is_array($existing_record)
-				&& isset($existing_record[$subject_field])
-				&& strcasecmp(trim($existing_record[$subject_field]), $subject_name) === 0
-			) {
-				$historical_subject_alias = $this->Internal_marks_model->normalize_exam_subject_name($existing_record[$subject_field])
-					=== $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
+			if ($subject && $allow_unconfigured_existing && is_array($existing_record)) {
+				$existing_subject_name = isset($existing_record[$subject_field])
+					? $existing_record[$subject_field]
+					: '';
+				$canonical_subject_name = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
+				$historical_subject_alias = $canonical_subject_name !== ''
+					&& $canonical_subject_name === $this->Internal_marks_model->normalize_exam_subject_name($subject_name)
+					&& $canonical_subject_name === $this->Internal_marks_model->normalize_exam_subject_name($existing_subject_name);
 			}
 			if (
 				!$subject
@@ -1327,10 +1332,15 @@ class School_institutions extends CI_Controller
 			}
 			$seen_subjects[$subject_id] = TRUE;
 			$data[$id_field] = $subject_id;
-			$data[$subject_field] = $allow_unconfigured_existing
+			$existing_subject_name = $allow_unconfigured_existing
 				&& is_array($existing_record)
 				&& isset($existing_record[$subject_field])
 				? $existing_record[$subject_field]
+				: '';
+			$data[$subject_field] = $existing_subject_name !== ''
+				&& $this->Internal_marks_model->normalize_exam_subject_name($existing_subject_name)
+					=== $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name'])
+				? $existing_subject_name
 				: $subject['subject_name'];
 			if ($is_new_form) {
 				$components = isset($effective_assessments[$subject_id])

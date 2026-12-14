@@ -214,6 +214,7 @@
 										<h4 class="text-primary" style="font-weight: 800;">I WISH TO BE EXAMINED IN THE FOLLOWING SUBJECTS :-</h4><hr>
 										<?php $this->load->view('shared/exam_form_subject_marks', array(
 											'ed' => $ed,
+											'configured_subjects' => $configured_subjects,
 											'subject_assessments' => $subject_assessments,
 											'configured_subject_ids_by_slot' => $configured_subject_ids_by_slot,
 											'admin_mark_edit' => TRUE

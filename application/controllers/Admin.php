@@ -1340,23 +1340,97 @@ public function get_admit_course()
 			'theory' => 'theory_marks',
 			'internship' => 'term_marks'
 		);
+		$has_explicit_selection = $this->input->post('subject_selection_present', TRUE) === '1';
+		$selected_slots = array();
+		if ($has_explicit_selection) {
+			$posted_slots = $this->input->post('selected_subjects');
+			if (!is_array($posted_slots)) {
+				$posted_slots = array();
+			}
+			foreach ($posted_slots as $posted_slot) {
+				if (
+					!is_scalar($posted_slot)
+					|| !ctype_digit((string) $posted_slot)
+					|| (int) $posted_slot < 1
+					|| (int) $posted_slot > 8
+				) {
+					return array('ok' => FALSE, 'error' => 'The selected subject list is invalid. Reload the form and try again.');
+				}
+				$selected_slots[(int) $posted_slot] = TRUE;
+			}
+			if (empty($selected_slots)) {
+				return array('ok' => FALSE, 'error' => 'Select at least one subject for this examination form.');
+			}
+		}
+
+		$seen_subjects = array();
 		for ($slot = 1; $slot <= 8; $slot++) {
 			$subject_field = 'sub_' . $slot;
 			$id_field = $subject_field . '_subject_id';
-			$subject_name = isset($record[$subject_field]) ? trim((string) $record[$subject_field]) : '';
-			if ($subject_name === '') {
-				foreach ($mark_fields as $field_suffix) {
-					$data[$subject_field . '_' . $field_suffix] = NULL;
-				}
+			$existing_name = isset($record[$subject_field]) ? trim((string) $record[$subject_field]) : '';
+			$posted_name = $this->input->post($subject_field, TRUE);
+			$subject_name = is_scalar($posted_name) ? trim((string) $posted_name) : '';
+			$selected = $has_explicit_selection
+				? isset($selected_slots[$slot])
+				: $existing_name !== '';
+			$data[$subject_field] = NULL;
+			$data[$id_field] = NULL;
+			foreach ($mark_fields as $field_suffix) {
+				$data[$subject_field . '_' . $field_suffix] = NULL;
+			}
+			if (!$selected) {
 				continue;
 			}
 
-			$subject_id = isset($mark_context['subject_ids_by_slot'][$slot])
-				? $mark_context['subject_ids_by_slot'][$slot]
-				: 0;
-			$subject = $subject_id > 0 && isset($mark_context['subjects_by_id'][$subject_id])
-				? $mark_context['subjects_by_id'][$subject_id]
-				: NULL;
+			if (!$has_explicit_selection || $subject_name === '') {
+				$subject_name = $existing_name;
+			}
+			$posted_id = $this->input->post($id_field, TRUE);
+			$posted_id = is_scalar($posted_id) ? trim((string) $posted_id) : '';
+			$subject = NULL;
+			$subject_id = 0;
+			if ($posted_id !== '') {
+				if (!ctype_digit($posted_id) || (int) $posted_id < 1) {
+					return array('ok' => FALSE, 'error' => 'A selected subject is invalid. Reload the form and try again.');
+				}
+				$subject_id = (int) $posted_id;
+				if (isset($mark_context['subjects_by_id'][$subject_id])) {
+					$subject = $mark_context['subjects_by_id'][$subject_id];
+				}
+			}
+			$name_matches = array();
+			$normalized_name = $this->Internal_marks_model->normalize_exam_subject_name($subject_name);
+			foreach ($mark_context['subjects'] as $candidate) {
+				if (
+					$normalized_name !== ''
+					&& $normalized_name === $this->Internal_marks_model->normalize_exam_subject_name($candidate['subject_name'])
+				) {
+					$name_matches[] = $candidate;
+				}
+			}
+			if (count($name_matches) === 1) {
+				$subject = $name_matches[0];
+				$subject_id = (int) $subject['id'];
+			}
+			if (!$subject && $existing_name !== '' && $subject_name === $existing_name) {
+				$legacy_id = isset($mark_context['subject_ids_by_slot'][$slot])
+					? (int) $mark_context['subject_ids_by_slot'][$slot]
+					: 0;
+				if ($legacy_id > 0 && isset($mark_context['subjects_by_id'][$legacy_id])) {
+					$subject_id = $legacy_id;
+					$subject = $mark_context['subjects_by_id'][$legacy_id];
+				}
+			}
+			if (!$subject || $subject_name === '') {
+				return array('ok' => FALSE, 'error' => 'A selected subject does not belong to this course.');
+			}
+			if (isset($seen_subjects[$subject_id])) {
+				return array('ok' => FALSE, 'error' => 'Select each subject only once.');
+			}
+			$seen_subjects[$subject_id] = TRUE;
+			$data[$subject_field] = $subject['subject_name'];
+			$data[$id_field] = $subject_id;
+
 			foreach ($mark_fields as $component => $field_suffix) {
 				$mark_field = $subject_field . '_' . $field_suffix;
 				$raw_mark = $this->input->post($mark_field, TRUE);
@@ -1402,9 +1476,6 @@ public function get_admit_course()
 				}
 
 				$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
-			}
-			if ($subject_id > 0) {
-				$data[$id_field] = $subject_id;
 			}
 		}
 
