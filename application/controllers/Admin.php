@@ -12,6 +12,25 @@ class Admin extends CI_Controller
 		$this->load->library('form_validation');
 		$this->load->model('Admin_model');
 	}
+	public function refresh_admin_session()
+	{
+		if (
+			empty($this->session->userdata('uid'))
+			|| (string) $this->session->userdata('loginstatus') !== '1'
+			|| $this->session->userdata('role_admin') !== 'admin'
+		) {
+			$this->output
+				->set_status_header(401)
+				->set_content_type('application/json')
+				->set_output(json_encode(array('active' => FALSE)));
+			return;
+		}
+
+		$this->session->set_userdata('admin_session_heartbeat', time());
+		$this->output
+			->set_content_type('application/json')
+			->set_output(json_encode(array('active' => TRUE)));
+	}
 	public function index()
 	{
 		$_SESSION['role_admin'];		

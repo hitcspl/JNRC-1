@@ -69,6 +69,27 @@ class School_institutions extends CI_Controller
 			redirect(base_url('institution_login'));
 		}
 	}
+
+	public function refresh_institution_session()
+	{
+		if (
+			empty($this->session->userdata('school_code'))
+			|| (string) $this->session->userdata('loginstatus') !== '1'
+			|| $this->session->userdata('role') !== 'institute'
+		) {
+			$this->output
+				->set_status_header(401)
+				->set_content_type('application/json')
+				->set_output(json_encode(array('active' => FALSE)));
+			return;
+		}
+
+		$this->session->set_userdata('institution_session_heartbeat', time());
+		$this->output
+			->set_content_type('application/json')
+			->set_output(json_encode(array('active' => TRUE)));
+	}
+
 	public function logout_institution()
 	{
 		$this->session->unset_userdata('school_course');	
@@ -964,8 +985,7 @@ class School_institutions extends CI_Controller
 	public function all_exam_form_details()
 	{		
 		$this->login_verification();
-		$id=$this->session->userdata('school_code');
-		$data['batch_session_year']=$this->Model_school_institutions->Get_distinct_institution_details('exam_form_tb','batch_session','issue_by',$id);
+		$data['batch_sessions'] = $this->Model_school_institutions->Get_Affected_Details('batch_session_tb');
 		$this->load->view('institution/include/header',$data);
 		$this->load->view('institution/all-exam-form');
 		$this->load->view('institution/include/footer');

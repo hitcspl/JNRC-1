@@ -132,5 +132,75 @@ $(document).ready(function()
 	$('.main-panel').perfectScrollbar('destroy');	
 	$('.main-panel').perfectScrollbar('update');
 </script>
+<?php if ($this->session->userdata('role_admin') === 'admin' && (string) $this->session->userdata('loginstatus') === '1') { ?>
+<script>
+(function() {
+	var refreshUrl = <?php echo json_encode(base_url('admin_session_heartbeat')); ?>;
+	var loginUrl = <?php echo json_encode(base_url('adminjnrc')); ?>;
+	var csrfName = <?php echo json_encode($this->security->get_csrf_token_name()); ?>;
+	var csrfHash = <?php echo json_encode($this->security->get_csrf_hash()); ?>;
+	var activeWindow = 5 * 60 * 1000;
+	var lastActivity = Date.now();
+	var requestInFlight = false;
+
+	function recordActivity() {
+		lastActivity = Date.now();
+	}
+
+	['click', 'keydown', 'mousemove', 'scroll', 'touchstart', 'input'].forEach(function(eventName) {
+		document.addEventListener(eventName, recordActivity, {passive: true});
+	});
+
+	document.addEventListener('visibilitychange', function() {
+		if (!document.hidden) {
+			recordActivity();
+		}
+	});
+
+	window.setInterval(function() {
+		if (
+			requestInFlight
+			|| document.hidden
+			|| Date.now() - lastActivity > activeWindow
+		) {
+			return;
+		}
+
+		requestInFlight = true;
+		var body = new URLSearchParams();
+		body.set(csrfName, csrfHash);
+
+		fetch(refreshUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			cache: 'no-store',
+			headers: {
+				'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+				'X-Requested-With': 'XMLHttpRequest'
+			},
+			body: body.toString()
+		}).then(function(response) {
+			requestInFlight = false;
+			if (response.status === 401) {
+				window.location.assign(loginUrl);
+				return null;
+			}
+			if (!response.ok) {
+				console.error('Admin session refresh failed with status ' + response.status + '.');
+				return null;
+			}
+			return response.json();
+		}).then(function(result) {
+			if (result && result.active !== true) {
+				console.error('Admin session refresh returned an unexpected response.');
+			}
+		}).catch(function(error) {
+			requestInFlight = false;
+			console.error('Admin session refresh request failed.', error);
+		});
+	}, 4 * 60 * 1000);
+})();
+</script>
+<?php } ?>
 </body>
 </html>

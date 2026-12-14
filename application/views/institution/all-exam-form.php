@@ -32,10 +32,10 @@
 										<select class="form-control session"  name="session" required="">
 											<option value="">Select Year</option>											
 											<?php 
-											foreach($batch_session_year as $bs)
+											foreach($batch_sessions as $bs)
 											{
 												?>
-												<option value="<?php echo $bs['batch_session']; ?>"><?php echo $bs['batch_session']; ?></option>
+												<option value="<?php echo html_escape($bs['current_session']); ?>"><?php echo html_escape($bs['current_session']); ?></option>
 												<?php
 											}
 											?>																													

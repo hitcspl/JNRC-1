@@ -98,6 +98,7 @@ $route['institution_login'] = 'School_institutions';
 $route['institution_verification'] = 'School_institutions/institution_verification';
 $route['logout_institution'] = 'School_institutions/logout_institution';
 $route['institution_dashboard'] = 'School_institutions/institution_dashboard';
+$route['institution_session_heartbeat'] = 'School_institutions/refresh_institution_session';
 
 
 $route['institution_certification_details'] = 'School_institutions/institution_certification_details';
@@ -152,6 +153,7 @@ $route['adminjnrc'] = 'Login/admin_login';
 $route['log'] = 'Login/log';
 $route['logout'] = 'Login/logout';
 $route['admin'] = 'Admin';
+$route['admin_session_heartbeat'] = 'Admin/refresh_admin_session';
 
 $route['keep_backup'] = 'Admin/keep_backup';
 
