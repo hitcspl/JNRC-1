@@ -2,6 +2,9 @@
 $subject_rows = array('practical' => array(), 'internship' => array());
 $is_admin_mark_edit = !empty($admin_mark_edit);
 $is_historical_mark_edit = !empty($is_historical_form);
+// Institutes enter theory/term marks only for 3rd Year GNM. Admin editing is unchanged.
+$practical_only = !$is_admin_mark_edit
+    && (!isset($ed['course']) || trim($ed['course']) !== '3rd Year GNM');
 $catalog = isset($configured_subjects) && is_array($configured_subjects)
     ? $configured_subjects
     : array();
@@ -169,6 +172,14 @@ foreach ($existing_rows as $slot => $row) {
     $subject_rows[$row['is_internship_subject'] ? 'internship' : 'practical'][] = $row;
 }
 
+// Other years: one practical table, no theory/term boxes
+if ($practical_only) {
+    $subject_rows = array(
+        'practical' => array_merge($subject_rows['practical'], $subject_rows['internship']),
+        'internship' => array()
+    );
+}
+
 foreach ($subject_rows as &$rows) {
     usort($rows, function ($left, $right) {
         if ($left['slot'] === 0) {
@@ -245,7 +256,7 @@ foreach ($subject_rows as $rows) {
                                     <small class="text-muted">Marks are not configured for this subject.</small>
                                 <?php endif; ?>
                             <?php else: ?>
-                                <span class="text-muted">Marks are not configured for this subject.</span>
+                                <span class="text-muted"><?php echo $practical_only ? 'No practical marks for this subject.' : 'Marks are not configured for this subject.'; ?></span>
                             <?php endif; ?>
                         </td>
                     </tr>

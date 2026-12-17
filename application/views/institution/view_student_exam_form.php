@@ -259,7 +259,7 @@
 									</div>
 									<div class="col-sm-6">																	
 										<label class="bmd-label-floating">Candidate Photo :  (Max size 50 KB in .jpg or .png format) <small class="text-danger">*</small></label>
-										<input type="file" class="form-control"  name="candidate" id="img1" accept="image/jpeg,image/png" onchange="readURL(this);" autocomplete="off" >
+										<input type="file" class="form-control"  name="candidate" id="img1" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onchange="readURL(this);" autocomplete="off" >
 										<input type="hidden" class="form-control"  name="old_candidate" value="<?php echo $ed['img1']; ?>"  required="" autocomplete="off" >
 										<div class="row">
 											<div class="col-sm-6">
@@ -289,7 +289,7 @@
 									</div>
 									<div class="col-sm-6">																	
 										<label class="bmd-label-floating">Candidate Signature : (Max size 30 KB in .jpg or .png format)<small class="text-danger">*</small></label>
-										<input type="file" class="form-control"  name="signature" id="img2" accept="image/jpeg,image/png" onchange="readURL1(this);" autocomplete="off" >
+										<input type="file" class="form-control"  name="signature" id="img2" accept=".jpg,.jpeg,.png,image/jpeg,image/png" onchange="readURL1(this);" autocomplete="off" >
 										<input type="hidden" class="form-control"  name="old_signature" value="<?php echo $ed['img2']; ?>" required="" autocomplete="off" >
 										<div class="row">
 											<div class="col-sm-6">

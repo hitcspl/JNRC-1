@@ -70,8 +70,7 @@ class Model_school_institutions extends CI_model
 	public function Update_institution_details($table,$data,$id)
 	{
 		$this->db->where('id', $id);
-		$this->db->update($table, $data);
-		return true;
+		return $this->db->update($table, $data);
 	}
 	
 	public function Delete_College_Details($table,$col_name,$id)
@@ -134,6 +133,20 @@ class Model_school_institutions extends CI_model
 		$query = $this->db->get();
 		$row = $query->result_array();
 		return $row;
+	}
+
+	/**
+	 * Get all exam forms for a student (by aadhar) for a specific institution
+	 * Used for multi-session updates
+	 */
+	public function get_exam_forms_by_aadhar_and_school($aadhar, $school_code)
+	{
+		$this->db->select('*');
+		$this->db->from('exam_form_tb');
+		$this->db->where('aadhar', $aadhar);
+		$this->db->where('issue_by', $school_code);
+		$query = $this->db->get();
+		return $query->result_array();
 	}
 }
 ?>

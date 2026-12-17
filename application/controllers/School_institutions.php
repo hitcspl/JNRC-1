@@ -286,6 +286,15 @@ class School_institutions extends CI_Controller
 			if($this->upload->do_upload('candidate')==true)
 			{
 				$data['uploaddata']=$this->upload->data();
+				if (!exam_form_upload_is_jpeg_or_png($data['uploaddata']['full_path'])) {
+					if (is_file($data['uploaddata']['full_path']) && !unlink($data['uploaddata']['full_path'])) {
+						log_message('error', 'Could not remove rejected candidate photo upload.');
+					}
+					$_SESSION['msg']="warning";
+					$_SESSION['errmsg']="Photo must be a valid .JPG, .JPEG, or .PNG image.";
+					redirect($_SERVER['HTTP_REFERER']);
+					return;
+				}
 				foreach($data as $d)
 				{
 					$candidate=$d['file_name'];
@@ -301,6 +310,15 @@ class School_institutions extends CI_Controller
 			if($this->upload->do_upload('signature')==true)
 			{
 				$data['uploaddata']=$this->upload->data();
+				if (!exam_form_upload_is_jpeg_or_png($data['uploaddata']['full_path'])) {
+					if (is_file($data['uploaddata']['full_path']) && !unlink($data['uploaddata']['full_path'])) {
+						log_message('error', 'Could not remove rejected candidate signature upload.');
+					}
+					$_SESSION['msg']="warning";
+					$_SESSION['errmsg']="Signature must be a valid .JPG, .JPEG, or .PNG image.";
+					redirect($_SERVER['HTTP_REFERER']);
+					return;
+				}
 				foreach($data as $d)
 				{
 					$signature=$d['file_name'];
@@ -637,361 +655,499 @@ class School_institutions extends CI_Controller
 		$this->load->view('institution/include/footer');
 	}
 	
+	// public function final_update_exam_form()
+	// {
+	// 	$this->login_verification();
+	// 	$aadhar = $this->input->post('aadhar');
+	// 	$school_code = $this->session->userdata('school_code');
+		
+	// 	log_message('debug', 'final_update_exam_form called. aadhar: ' . $aadhar . ', school_code: ' . $school_code);
+
+	// 	// Get all exam forms for this student (aadhar) across all sessions for this institution
+	// 	$all_forms = $this->Model_school_institutions->get_exam_forms_by_aadhar_and_school($aadhar, $school_code);
+		
+	// 	log_message('debug', 'Found ' . count($all_forms) . ' forms for aadhar: ' . $aadhar);
+
+	// 	if (empty($all_forms)) {
+	// 		log_message('error', 'No forms found for aadhar: ' . $aadhar . ', school_code: ' . $school_code);
+	// 		show_404();
+	// 		return;
+	// 	}
+
+	// 	// Use the first form as reference for validation (the one being edited)
+	// 	$primary_form = $all_forms[0];
+	// 	$record_session = $primary_form['batch_session'];
+	// 	$current_session = $this->db->where('current_session', $record_session)
+	// 		->limit(1)->get('batch_session_tb')->row_array();
+		
+	// 	log_message('debug', 'Current session: ' . json_encode($current_session));
+
+	// 	if (!$this->is_exam_form_window_open($current_session)) {
+	// 		log_message('warning', 'Form window not open for session: ' . json_encode($current_session));
+	// 		$_SESSION['msg'] = 'warning';
+	// 		$_SESSION['errmsg'] = 'Examination form editing is only available while the form window for this session is open.';
+	// 		redirect(base_url('pre_view_exam_form/' . (int) $primary_form['id']));
+	// 		return;
+	// 	}
+		
+	// 	log_message('debug', 'Form window is open, proceeding with validation');
+
+	// 	$course = $this->input->post('course', TRUE);
+	// 	$assessment_session = $record_session;
+	// 	$inline_marks = $this->validate_inline_exam_marks(
+	// 		$course,
+	// 		$assessment_session,
+	// 		FALSE,
+	// 		$primary_form,
+	// 		FALSE
+	// 	);
+
+	// 	if (!$inline_marks['ok']) {
+	// 		$_SESSION['msg'] = 'warning';
+	// 		$_SESSION['errmsg'] = $inline_marks['error'];
+	// 		redirect($_SERVER['HTTP_REFERER']);
+	// 		return;
+	// 	}
+
+	// 	// Handle file uploads (same as before)
+	// 	$ref_no = $primary_form['ref_no'];
+	// 	$config['upload_path'] = 'uploads/exam_form/' . $ref_no;
+	// 	$config['allowed_types'] = 'jpg|png|jpeg';
+	// 	$config['max_size'] = '10240000';
+	// 	$this->load->library('upload', $config);
+
+	// 	// Candidate Photo
+	// 	if (!empty($_FILES['candidate']['name'])) {
+	// 		if ($this->upload->do_upload('candidate') == true) {
+	// 			$data['uploaddata'] = $this->upload->data();
+	// 			if (!exam_form_upload_is_jpeg_or_png($data['uploaddata']['full_path'])) {
+	// 				if (is_file($data['uploaddata']['full_path']) && !unlink($data['uploaddata']['full_path'])) {
+	// 					log_message('error', 'Could not remove rejected candidate photo upload.');
+	// 				}
+	// 				$_SESSION['msg'] = "warning";
+	// 				$_SESSION['errmsg'] = "Photo must be a valid .JPG, .JPEG, or .PNG image.";
+	// 				redirect($_SERVER['HTTP_REFERER']);
+	// 				return;
+	// 			}
+	// 			foreach ($data as $d) {
+	// 				$candidate = $d['file_name'];
+	// 			}
+	// 		} else {
+	// 			$_SESSION['msg'] = "warning";
+	// 			$_SESSION['errmsg'] = "Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
+	// 			redirect($_SERVER['HTTP_REFERER']);
+	// 		}
+	// 	} else {
+	// 		$candidate = $this->input->post('old_candidate');
+	// 	}
+
+	// 	// Candidate Signature
+	// 	if (!empty($_FILES['signature']['name'])) {
+	// 		if ($this->upload->do_upload('signature') == true) {
+	// 			$data['uploaddata'] = $this->upload->data();
+	// 			if (!exam_form_upload_is_jpeg_or_png($data['uploaddata']['full_path'])) {
+	// 				if (is_file($data['uploaddata']['full_path']) && !unlink($data['uploaddata']['full_path'])) {
+	// 					log_message('error', 'Could not remove rejected candidate signature upload.');
+	// 				}
+	// 				$_SESSION['msg'] = "warning";
+	// 				$_SESSION['errmsg'] = "Signature must be a valid .JPG, .JPEG, or .PNG image.";
+	// 				redirect($_SERVER['HTTP_REFERER']);
+	// 				return;
+	// 			}
+	// 			foreach ($data as $d) {
+	// 				$signature = $d['file_name'];
+	// 			}
+	// 		} else {
+	// 			$_SESSION['msg'] = "warning";
+	// 			$_SESSION['errmsg'] = "Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
+	// 			redirect($_SERVER['HTTP_REFERER']);
+	// 		}
+	// 	} else {
+	// 		$signature = $this->input->post('old_signature');
+	// 	}
+
+	// 	$config['allowed_types'] = 'jpg|png|jpeg|pdf';
+	// 	$this->upload->initialize($config);
+
+	// 	// Matric Verification Report
+	// 	if (!empty($_FILES['matric']['name'])) {
+	// 		if ($this->upload->do_upload('matric') == true) {
+	// 			$data['uploaddata'] = $this->upload->data();
+	// 			foreach ($data as $d) {
+	// 				$matric = $d['file_name'];
+	// 			}
+	// 		} else {
+	// 			$_SESSION['msg'] = "warning";
+	// 			$_SESSION['errmsg'] = "Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
+	// 			redirect($_SERVER['HTTP_REFERER']);
+	// 		}
+	// 	} else {
+	// 		$matric = $this->input->post('old_matric');
+	// 	}
+
+	// 	// Inter Verification Report
+	// 	if (!empty($_FILES['inter']['name'])) {
+	// 		if ($this->upload->do_upload('inter') == true) {
+	// 			$data['uploaddata'] = $this->upload->data();
+	// 			foreach ($data as $d) {
+	// 				$inter = $d['file_name'];
+	// 			}
+	// 		} else {
+	// 			$_SESSION['msg'] = "warning";
+	// 			$_SESSION['errmsg'] = "Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
+	// 			redirect($_SERVER['HTTP_REFERER']);
+	// 		}
+	// 	} else {
+	// 		$inter = $this->input->post('old_inter');
+	// 	}
+
+	// 	// Passing Marksheet
+	// 	if (!empty($_FILES['passing_marksheet']['name'])) {
+	// 		if ($this->upload->do_upload('passing_marksheet') == true) {
+	// 			$data['uploaddata'] = $this->upload->data();
+	// 			foreach ($data as $d) {
+	// 				$passing_marksheet = $d['file_name'];
+	// 			}
+	// 		} else {
+	// 			$_SESSION['msg'] = "warning";
+	// 			$_SESSION['errmsg'] = "Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
+	// 			redirect($_SERVER['HTTP_REFERER']);
+	// 		}
+	// 	} else {
+	// 		$passing_marksheet = $this->input->post('old_passing_marksheet');
+	// 	}
+
+	// 	// Build input data (same for all sessions)
+	// 	$input_data = array(
+	// 		'batch_session' => $record_session, // Keep original session for each record
+	// 		'issue_by' 		=> $school_code,
+	// 		'course'		=> $course,
+	// 		'name'			=> $this->input->post('name'),
+	// 		'father_name'	=> $this->input->post('father_name'),
+	// 		'mother_name'	=> $this->input->post('mother_name'),
+	// 		'dob'			=> $this->input->post('dob'),
+	// 		'age'			=> $this->input->post('age'),
+	// 		'aadhar'		=> $this->input->post('aadhar'),
+	// 		'marital'		=> $this->input->post('marital'),
+	// 		'nationality'	=> $this->input->post('nationality'),
+	// 		'perm_address'	=> $this->input->post('perm_address'),
+	// 		'phone_number'  => $this->input->post('phone_number'),
+	// 		'train_school'	=> $this->input->post('train_school'),
+	// 		'medium_exam'	=> $this->input->post('medium_exam'),
+	// 		'cmlrank'       => $this->input->post('cmlrank'),
+
+	// 		'board_1'		=> $this->input->post('board_1'),
+	// 		'year_1'		=> $this->input->post('year_1'),
+	// 		'roll_1'		=> $this->input->post('roll_1'),
+	// 		'marks_1'		=> $this->input->post('marks_1'),
+	// 		'school_1'		=> $this->input->post('school_1'),
+
+	// 		'board_2'		=> $this->input->post('board_2'),
+	// 		'year_2'		=> $this->input->post('year_2'),
+	// 		'roll_2'		=> $this->input->post('roll_2'),
+	// 		'marks_2'		=> $this->input->post('marks_2'),
+	// 		'school_2'		=> $this->input->post('school_2'),
+
+	// 		'board_3'		=> $this->input->post('board_3'),
+	// 		'year_3'		=> $this->input->post('year_3'),
+	// 		'roll_3'		=> $this->input->post('roll_3'),
+	// 		'marks_3'		=> $this->input->post('marks_3'),
+	// 		'school_3'		=> $this->input->post('school_3'),
+
+	// 		'board_4'		=> $this->input->post('board_4'),
+	// 		'year_4'		=> $this->input->post('year_4'),
+	// 		'roll_4'		=> $this->input->post('roll_4'),
+	// 		'marks_4'		=> $this->input->post('marks_4'),
+	// 		'school_4'		=> $this->input->post('school_4'),
+
+	// 		'sub_1'		=> $this->input->post('sub_1'),
+	// 		'sub_2'		=> $this->input->post('sub_2'),
+	// 		'sub_3'		=> $this->input->post('sub_3'),
+	// 		'sub_4'		=> $this->input->post('sub_4'),
+	// 		'sub_5'		=> $this->input->post('sub_5'),
+	// 		'sub_6'		=> $this->input->post('sub_6'),
+	// 		'sub_7'		=> $this->input->post('sub_7'),
+	// 		'sub_8'		=> $this->input->post('sub_8'),
+
+	// 		'resitter_status'	=> $this->input->post('resitter_status'),
+	// 		'no_times'			=> $this->input->post('no_times'),
+	// 		'rmonth1'			=> $this->input->post('rmonth1'),
+	// 		'ryear1'			=> $this->input->post('ryear1'),
+	// 		'rtrainschool'		=> $this->input->post('rtrainschool'),
+	// 		'rroll1'			=> $this->input->post('rroll1'),
+	// 		'rno1'				=> $this->input->post('rno1'),
+	// 		'ryear2'			=> $this->input->post('ryear2'),
+	// 		'rcourse'			=> $this->input->post('rcourse'),
+	// 		'rcouncil'			=> $this->input->post('rcouncil'),
+	// 		'rmonth2'			=> $this->input->post('rmonth2'),
+	// 		'rroll2'			=> $this->input->post('rroll2'),
+	// 		'rno2'				=> $this->input->post('rno2'),
+	// 		'rlang'				=> $this->input->post('rlang'),
+
+	// 		'ename'		=> $this->input->post('ename'),
+	// 		'emonth1'	=> $this->input->post('emonth1'),
+	// 		'eyear1'	=> $this->input->post('eyear1'),
+	// 		'econduct'	=> $this->input->post('econduct'),
+	// 		'edoj1'		=> $this->input->post('edoj1'),
+	// 		'edoj2'		=> $this->input->post('edoj2'),
+	// 		'edoj3'		=> $this->input->post('edoj3'),
+	// 		'eleave1'	=> $this->input->post('eleave1'),
+	// 		'eleave2'	=> $this->input->post('eleave2'),
+	// 		'eleave3'	=> $this->input->post('eleave3'),
+	// 		'eyear2'	=> $this->input->post('eyear2'),
+	// 		'emonth2'	=> $this->input->post('emonth2'),
+	// 		'eday'		=> $this->input->post('eday'),
+
+	// 		'lsub_1'	=> $this->input->post('lsub_1'),
+	// 		'ldel_1'	=> $this->input->post('ldel_1'),
+	// 		'latt_1'	=> $this->input->post('latt_1'),
+	// 		'lper_1'	=> $this->input->post('lper_1'),
+
+	// 		'lsub_2'	=> $this->input->post('lsub_2'),
+	// 		'ldel_2'	=> $this->input->post('ldel_2'),
+	// 		'latt_2'	=> $this->input->post('latt_2'),
+	// 		'lper_2'	=> $this->input->post('lper_2'),
+
+	// 		'lsub_3'	=> $this->input->post('lsub_3'),
+	// 		'ldel_3'	=> $this->input->post('ldel_3'),
+	// 		'latt_3'	=> $this->input->post('latt_3'),
+	// 		'lper_3'	=> $this->input->post('lper_3'),
+
+	// 		'lsub_4'	=> $this->input->post('lsub_4'),
+	// 		'ldel_4'	=> $this->input->post('ldel_4'),
+	// 		'latt_4'	=> $this->input->post('latt_4'),
+	// 		'lper_4'	=> $this->input->post('lper_4'),
+
+	// 		'lsub_5'	=> $this->input->post('lsub_5'),
+	// 		'ldel_5'	=> $this->input->post('ldel_5'),
+	// 		'latt_5'	=> $this->input->post('latt_5'),
+	// 		'lper_5'	=> $this->input->post('lper_5'),
+
+	// 		'lsub_6'	=> $this->input->post('lsub_6'),
+	// 		'ldel_6'	=> $this->input->post('ldel_6'),
+	// 		'latt_6'	=> $this->input->post('latt_6'),
+	// 		'lper_6'	=> $this->input->post('lper_6'),
+
+	// 		'lsub_7'	=> $this->input->post('lsub_7'),
+	// 		'ldel_7'	=> $this->input->post('ldel_7'),
+	// 		'latt_7'	=> $this->input->post('latt_7'),
+	// 		'lper_7'	=> $this->input->post('lper_7'),
+
+	// 		'date'  	=> date("Y-m-d"),
+	// 		'created'	=> date("Y-m-d  h:i:s A"),
+	// 		'ip' 		=> $_SERVER['REMOTE_ADDR']
+	// 	);
+
+	// 	$input_data = array_merge($input_data, $inline_marks['data']);
+
+	// 	// Age validation
+	// 	if ($input_data['age'] < 17 || $input_data['age'] > 100) {
+	// 		$_SESSION['msg'] = "warning";
+	// 		$_SESSION['errmsg'] = "You are not able to fill form...... Your age must be between 17 to 100 ";
+	// 		redirect($_SERVER['HTTP_REFERER']);
+	// 	}
+
+	// 	$data1 = $this->normalize_exam_form_data($input_data);
+	// 	$data1 = array_merge($data1, $inline_marks['data']);
+
+	// 	// File data (same for all sessions)
+	// 	$data2 = array(
+	// 		'img1' => $candidate,
+	// 		'img2' => $signature,
+	// 		'file1' => $matric,
+	// 		'file2' => $inter,
+	// 		'passing_marksheet' => $passing_marksheet
+	// 	);
+	// 	$data = array_merge($data1, $data2);
+
+	// 	// Update ALL exam forms for this student across all sessions
+	// 	$updated_count = 0;
+	// 	foreach ($all_forms as $form) {
+	// 		// Preserve the original batch_session for each record
+	// 		$data['batch_session'] = $form['batch_session'];
+	// 		log_message('debug', 'Updating form ID: ' . $form['id'] . ', batch_session: ' . $form['batch_session']);
+	// 		$check_update = $this->Model_school_institutions->Update_institution_details('exam_form_tb', $data, $form['id']);
+	// 		if ($check_update) {
+	// 			$updated_count++;
+	// 			log_message('debug', 'Successfully updated form ID: ' . $form['id']);
+	// 		} else {
+	// 			log_message('error', 'Failed to update form ID: ' . $form['id'] . ', DB error: ' . $this->db->error());
+	// 		}
+	// 	}
+
+	// 	if ($updated_count > 0) {
+	// 		log_message('info', 'Successfully updated ' . $updated_count . ' forms for aadhar: ' . $aadhar);
+	// 		$_SESSION['msg'] = "success";
+	// 		$_SESSION['errmsg'] = "Exam Form Final Submit Successfully for {$updated_count} session(s)";
+	// 		redirect(base_url('pre_view_exam_form/' . (int) $primary_form['id']));
+	// 	} else {
+	// 		log_message('error', 'No forms updated for aadhar: ' . $aadhar);
+	// 		$_SESSION['msg'] = "danger";
+	// 		$_SESSION['errmsg'] = "Exam Form Final Submit Failed. Due Internal Server Error...";
+	// 		redirect($_SERVER['HTTP_REFERER']);
+	// 	}
+	// }
+	
+	
 	public function final_update_exam_form()
-	{
-		$this->login_verification();
-		$aadhar=$this->input->post('aadhar');
-		$anm_new= $this->Model_school_institutions->count_aadhar($aadhar);
-		$data_count=$this->db->affected_rows($anm_new);
-// 		print_r($data_count);
-// 		die;
-// 		if($data_count > 1)
-// 		{
-// 			$_SESSION['msg']="warning";
-// 			$_SESSION['errmsg']="Aadhar Card Number Already Exists.";
-// 			redirect($_SERVER['HTTP_REFERER']);
-// 		}
-// 		else
-// 		{
-			date_default_timezone_set('Asia/Kolkata');
-			// details update by this id & Value 
-			$id =$this->input->post('update_id');
-			
-			$session = $this->Model_school_institutions->Get_Ref_Affected_Details('exam_form_tb',$id);
-			if (
-				empty($session)
-				|| $session[0]['issue_by'] !== $this->session->userdata('school_code')
-			) {
-				show_404();
-				return;
-			}
-			$record_session = $session[0]['batch_session'];
-			$current_session = $this->db->where('current_session', $record_session)
-				->limit(1)->get('batch_session_tb')->row_array();
-			if (!$this->is_exam_form_window_open($current_session)) {
-				$_SESSION['msg'] = 'warning';
-				$_SESSION['errmsg'] = 'Examination form editing is only available while the form window for this session is open.';
-				redirect(base_url('pre_view_exam_form/' . (int) $id));
-				return;
-			}
-			$batch_session = $record_session;
-			$course = $this->input->post('course', TRUE);
-			$is_historical_form = FALSE;
-			$assessment_session = $record_session;
-			$inline_marks = $this->validate_inline_exam_marks(
-				$course,
-				$assessment_session,
-				FALSE,
-				$session[0],
-				$is_historical_form
-			);
-			if (!$inline_marks['ok']) {
-				$_SESSION['msg'] = 'warning';
-				$_SESSION['errmsg'] = $inline_marks['error'];
-				redirect($_SERVER['HTTP_REFERER']);
-				return;
-			}
-			$ref_no=$session[0]['ref_no'];			
-			$config['upload_path'] = 'uploads/exam_form/'.$ref_no; 
-			$config['allowed_types'] = 'jpg|png|jpeg';
-			$config['max_size'] = '10240000';
-			$this->load->library('upload',$config);
-			
-			// Candidate Photo
-			if (!empty($_FILES['candidate']['name'])) 
-			{		
-				if($this->upload->do_upload('candidate')==true)
-				{
-					$data['uploaddata']=$this->upload->data();
-					foreach($data as $d)
-					{
-						$candidate=$d['file_name'];
-					}
-				}
-				else
-				{
-					$_SESSION['msg']="warning";
-					$_SESSION['errmsg']="Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
-					redirect($_SERVER['HTTP_REFERER']);
-				}
-			}
-			else
-			{
-				$candidate=$this->input->post('old_candidate');
-			}
-			// Candidate Signature
-			if (!empty($_FILES['signature']['name'])) 
-			{	
-				if($this->upload->do_upload('signature')==true)
-				{
-					$data['uploaddata']=$this->upload->data();
-					foreach($data as $d)
-					{
-						$signature=$d['file_name'];
-					}
-				}
-				else
-				{
-					$_SESSION['msg']="warning";
-					$_SESSION['errmsg']="Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
-					redirect($_SERVER['HTTP_REFERER']);
-				}
-			}
-			else
-			{
-				$signature=$this->input->post('old_signature');
-			}
-			
-			$config['allowed_types'] = 'jpg|png|jpeg|pdf';
-			$this->upload->initialize($config);
-			// Matric Verification Report
-			if (!empty($_FILES['matric']['name'])) 
-			{	
-				if($this->upload->do_upload('matric')==true)
-				{
-					$data['uploaddata']=$this->upload->data();
-					foreach($data as $d)
-					{
-						$matric=$d['file_name'];
-					}
-				}
-				else
-				{
-					$_SESSION['msg']="warning";
-					$_SESSION['errmsg']="Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
-					redirect($_SERVER['HTTP_REFERER']);
-				}
-			}
-			else
-			{
-				$matric=$this->input->post('old_matric');
-			}
-			// Inter Verification Report
-			if (!empty($_FILES['inter']['name'])) 
-			{	
-				if($this->upload->do_upload('inter')==true)
-				{
-					$data['uploaddata']=$this->upload->data();
-					foreach($data as $d)
-					{
-						$inter=$d['file_name'];
-					}
-				}
-				else
-				{
-					$_SESSION['msg']="warning";
-					$_SESSION['errmsg']="Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
-					redirect($_SERVER['HTTP_REFERER']);
-				}
-			}
-			else
-			{
-				$inter=$this->input->post('old_inter');
-			}
-			// Passing Marksheet
-			if (!empty($_FILES['passing_marksheet']['name'])) 
-			{	
-				if($this->upload->do_upload('passing_marksheet')==true)
-				{
-					$data['uploaddata']=$this->upload->data();
-					foreach($data as $d)
-					{
-						$passing_marksheet=$d['file_name'];
-					}
-				}
-				else
-				{
-					$_SESSION['msg']="warning";
-					$_SESSION['errmsg']="Image Should Be .JPG , .PNG and .JPEG  Or Image Size 50kb And Passport Size. ";
-					redirect($_SERVER['HTTP_REFERER']);
-				}
-			}
-			else
-			{
-				$passing_marksheet=$this->input->post('old_passing_marksheet');
-			}
-			
-			$input_data=array(
-			'batch_session' => $record_session,
-			'issue_by' 		=> $_SESSION['school_code'],		
-			'course'		=> $course,
-			'name'			=> $this->input->post('name'),
-			'father_name'	=> $this->input->post('father_name'),
-			'mother_name'	=> $this->input->post('mother_name'),
-			'dob'			=> $this->input->post('dob'),
-			'age'			=> $this->input->post('age'),
-			'aadhar'		=> $this->input->post('aadhar'),
-			'marital'		=> $this->input->post('marital'),
-			'nationality'	=> $this->input->post('nationality'),
-			'perm_address'	=> $this->input->post('perm_address'),
-			'phone_number'  => $this->input->post('phone_number'),
-			'train_school'	=> $this->input->post('train_school'),
-			'medium_exam'	=> $this->input->post('medium_exam'),
-			 'cmlrank'       => $this->input->post('cmlrank') ,
+{
+    $this->login_verification();
+    date_default_timezone_set('Asia/Kolkata');
 
-			'board_1'		=> $this->input->post('board_1'),
-			'year_1'		=> $this->input->post('year_1'),
-			'roll_1'		=> $this->input->post('roll_1'),
-			'marks_1'		=> $this->input->post('marks_1'),
-			'school_1'		=> $this->input->post('school_1'),
-			
-			'board_2'		=> $this->input->post('board_2'),
-			'year_2'		=> $this->input->post('year_2'),
-			'roll_2'		=> $this->input->post('roll_2'),
-			'marks_2'		=> $this->input->post('marks_2'),
-			'school_2'		=> $this->input->post('school_2'),
+    $school_code = $this->session->userdata('school_code');
+    $id = (int) $this->input->post('update_id');
 
-			'board_3'		=> $this->input->post('board_3'),
-			'year_3'		=> $this->input->post('year_3'),
-			'roll_3'		=> $this->input->post('roll_3'),
-			'marks_3'		=> $this->input->post('marks_3'),
-			'school_3'		=> $this->input->post('school_3'),
+    // 1. Record being edited
+    $rows = $this->Model_school_institutions->Get_Ref_Affected_Details('exam_form_tb', $id);
+    if (empty($rows) || $rows[0]['issue_by'] !== $school_code) {
+        show_404();
+        return;
+    }
+    $primary_form = $rows[0];
+    $record_session = $primary_form['batch_session'];
+    $back_url = base_url('view_exam_form/' . $id);
 
-			'board_4'		=> $this->input->post('board_4'),
-			'year_4'		=> $this->input->post('year_4'),
-			'roll_4'		=> $this->input->post('roll_4'),
-			'marks_4'		=> $this->input->post('marks_4'),
-			'school_4'		=> $this->input->post('school_4'),
+    $fail = function ($message) use ($back_url) {
+        $_SESSION['msg'] = 'warning';
+        $_SESSION['errmsg'] = $message;
+        redirect($back_url);
+    };
 
-			'sub_1'		=> $this->input->post('sub_1'),
-			'sub_2'		=> $this->input->post('sub_2'),
-			'sub_3'		=> $this->input->post('sub_3'),
-			'sub_4'		=> $this->input->post('sub_4'),
-			'sub_5'		=> $this->input->post('sub_5'),
-			'sub_6'		=> $this->input->post('sub_6'),
-			'sub_7'		=> $this->input->post('sub_7'),
-			'sub_8'		=> $this->input->post('sub_8'),
-								
-			'resitter_status'	=> $this->input->post('resitter_status'),
-			'no_times'			=> $this->input->post('no_times'),
-			'rmonth1'			=> $this->input->post('rmonth1'),
-			'ryear1'			=> $this->input->post('ryear1'),
-			'rtrainschool'		=> $this->input->post('rtrainschool'),
-			'rroll1'			=> $this->input->post('rroll1'),
-			'rno1'				=> $this->input->post('rno1'),
-			'ryear2'			=> $this->input->post('ryear2'),
-			'rcourse'			=> $this->input->post('rcourse'),
-			'rcouncil'			=> $this->input->post('rcouncil'),
-			'rmonth2'			=> $this->input->post('rmonth2'),
-			'rroll2'			=> $this->input->post('rroll2'),
-			'rno2'				=> $this->input->post('rno2'),
-			'rlang'				=> $this->input->post('rlang'),
-			
-			'ename'		=> $this->input->post('ename'),
-			'emonth1'	=> $this->input->post('emonth1'),
-			'eyear1'	=> $this->input->post('eyear1'),
-			'econduct'	=> $this->input->post('econduct'),
-			'edoj1'		=> $this->input->post('edoj1'),
-			'edoj2'		=> $this->input->post('edoj2'),
-			'edoj3'		=> $this->input->post('edoj3'),
-			'eleave1'	=> $this->input->post('eleave1'),
-			'eleave2'	=> $this->input->post('eleave2'),
-			'eleave3'	=> $this->input->post('eleave3'),
-			'eyear2'	=> $this->input->post('eyear2'),
-			'emonth2'	=> $this->input->post('emonth2'),
-			'eday'		=> $this->input->post('eday'),
+    // 2. Window check
+    $current_session = $this->db->where('current_session', $record_session)
+        ->limit(1)->get('batch_session_tb')->row_array();
+    if (!$this->is_exam_form_window_open($current_session)) {
+        $fail('Editing is only available while the form window for this session is open.');
+    }
 
-			'lsub_1'	=> $this->input->post('lsub_1'),
-			'ldel_1'	=> $this->input->post('ldel_1'),
-			'latt_1'	=> $this->input->post('latt_1'),
-			'lper_1'	=> $this->input->post('lper_1'),
+    // 3. Validate marks and age
+    $course = $this->input->post('course', TRUE);
+    $inline_marks = $this->validate_inline_exam_marks($course, $record_session, FALSE, $primary_form, TRUE);
+    if (!$inline_marks['ok']) {
+        $fail($inline_marks['error']);
+    }
+    $age = (int) $this->input->post('age');
+    if ($age < 17 || $age > 100) {
+        $fail('Your age must be between 17 and 100.');
+    }
 
-			'lsub_2'	=> $this->input->post('lsub_2'),
-			'ldel_2'	=> $this->input->post('ldel_2'),
-			'latt_2'	=> $this->input->post('latt_2'),
-			'lper_2'	=> $this->input->post('lper_2'),
+    // 4. Collect form fields
+    $fields = array(
+        'name', 'father_name', 'mother_name', 'dob', 'age', 'aadhar', 'marital',
+        'nationality', 'perm_address', 'phone_number', 'train_school', 'medium_exam', 'cmlrank',
+        'resitter_status', 'no_times', 'rmonth1', 'ryear1', 'rtrainschool', 'rroll1', 'rno1',
+        'ryear2', 'rcourse', 'rcouncil', 'rmonth2', 'rroll2', 'rno2', 'rlang',
+        'ename', 'emonth1', 'eyear1', 'econduct', 'edoj1', 'edoj2', 'edoj3',
+        'eleave1', 'eleave2', 'eleave3', 'eyear2', 'emonth2', 'eday'
+    );
+    for ($i = 1; $i <= 4; $i++) {
+        array_push($fields, "board_$i", "year_$i", "roll_$i", "marks_$i", "school_$i");
+    }
+    for ($i = 1; $i <= 7; $i++) {
+        array_push($fields, "lsub_$i", "ldel_$i", "latt_$i", "lper_$i");
+    }
 
-			'lsub_3'	=> $this->input->post('lsub_3'),
-			'ldel_3'	=> $this->input->post('ldel_3'),
-			'latt_3'	=> $this->input->post('latt_3'),
-			'lper_3'	=> $this->input->post('lper_3'),
+    $data = array('course' => $course);
+    foreach ($fields as $field) {
+        $data[$field] = $this->input->post($field);
+    }
+    $data = $this->normalize_exam_form_data($data);
+    $data = array_merge($data, $inline_marks['data'], array(
+        'date'    => date('Y-m-d'),
+        'created' => date('Y-m-d h:i:s A'),
+        'ip'      => $this->input->ip_address()
+    ));
 
-			'lsub_4'	=> $this->input->post('lsub_4'),
-			'ldel_4'	=> $this->input->post('ldel_4'),
-			'latt_4'	=> $this->input->post('latt_4'),
-			'lper_4'	=> $this->input->post('lper_4'),
-			
-			'lsub_5'	=> $this->input->post('lsub_5'),
-			'ldel_5'	=> $this->input->post('ldel_5'),
-			'latt_5'	=> $this->input->post('latt_5'),
-			'lper_5'	=> $this->input->post('lper_5'),
-			
-			'lsub_6'	=> $this->input->post('lsub_6'),
-			'ldel_6'	=> $this->input->post('ldel_6'),
-			'latt_6'	=> $this->input->post('latt_6'),
-			'lper_6'	=> $this->input->post('lper_6'),
-			
-			'lsub_7'	=> $this->input->post('lsub_7'),
-			'ldel_7'	=> $this->input->post('ldel_7'),
-			'latt_7'	=> $this->input->post('latt_7'),
-			'lper_7'	=> $this->input->post('lper_7'),
-			
-			'date'  	=> date("Y-m-d"),
-			'created'	=> date("Y-m-d  h:i:s A"),
-			'ip' 		=> $_SERVER['REMOTE_ADDR']
-			);
-			$input_data = array_merge($input_data, $inline_marks['data']);
-			
-		if($data_count == 1){
-			if($input_data['age'] < 17){
-			    $_SESSION['msg']="warning";
-				$_SESSION['errmsg']="You are not able to fill form...... Your age must be between 17 to 100 ";
-				redirect($_SERVER['HTTP_REFERER']);
-			} else if($input_data['age'] > 100){
-			    $_SESSION['msg']="warning";
-				$_SESSION['errmsg']="You are not able to fill form...... Your age must be between 17 to 100 ";
-				redirect($_SERVER['HTTP_REFERER']);
-			}
-			else{
-				$data1 = $this->normalize_exam_form_data($input_data);
-				$data1 = array_merge($data1, $inline_marks['data']);
-    			// file uploading here...
-    			$data2=array(
-    			'img1'		=> $candidate,
-    			'img2'		=> $signature,
-    			'file1'		=> $matric,
-    			'file2'		=> $inter,
-    			'passing_marksheet'   => $passing_marksheet
-    			);
-    			$data=array_merge($data1,$data2);	
-    			echo $data;
-    			$check_update = $this->Model_school_institutions->Update_institution_details('exam_form_tb',$data,$id);
-			}
-		}	
-		else{
-			    $data1 = $this->normalize_exam_form_data($input_data);
-				$data1 = array_merge($data1, $inline_marks['data']);
-    			// file uploading here...
-    			$data2=array(
-    			'img1'		=> $candidate,
-    			'img2'		=> $signature,
-    			'file1'		=> $matric,
-    			'file2'		=> $inter,
-    			'passing_marksheet'   => $passing_marksheet
-    			);
-    			$data=array_merge($data1,$data2);	
-    			echo $data;
-    			$check_update = $this->Model_school_institutions->Update_institution_details('exam_form_tb',$data,$id);
-			    
-		}
-			if($check_update==true)
-			{
-				$_SESSION['msg']="success";
-				$_SESSION['errmsg']="Exam Form Final Submit Successfully";
-				redirect(base_url('pre_view_exam_form/'.$id.''));
-			}
-			else
-			{
-				$_SESSION['msg']="danger";
-				$_SESSION['errmsg']="Exam Form Final Submit Failed. Due Internal Server Error...";
-				redirect($_SERVER['HTTP_REFERER']);
-			}
-// 		}
-	
-	}
-	
-	
-	
+    // 5. Uploads
+    $upload_dir = 'uploads/exam_form/' . $primary_form['ref_no'];
+    if (!is_dir($upload_dir)) {
+        mkdir($upload_dir, 0777, TRUE);
+    }
+    $config = array(
+        'upload_path'  => $upload_dir,
+        'max_size'     => 10240, // KB = 10 MB
+        'encrypt_name' => TRUE   // unique names, safe to copy between folders
+    );
+    $this->load->library('upload');
+
+    $files = array(
+        'candidate' => 'img1', 'signature' => 'img2',
+        'matric' => 'file1', 'inter' => 'file2',
+        'passing_marksheet' => 'passing_marksheet'
+    );
+    $uploaded = array();
+
+    foreach ($files as $input => $column) {
+        if (empty($_FILES[$input]['name'])) {
+            $data[$column] = $primary_form[$column]; // keep the saved file
+            continue;
+        }
+        $is_image = ($input === 'candidate' || $input === 'signature');
+        $config['allowed_types'] = $is_image ? 'jpg|png|jpeg' : 'jpg|png|jpeg|pdf';
+        $this->upload->initialize($config);
+
+        if (!$this->upload->do_upload($input)) {
+            $fail($this->upload->display_errors('', ''));
+        }
+        $file = $this->upload->data();
+        if ($is_image && !exam_form_upload_is_jpeg_or_png($file['full_path'])) {
+            unlink($file['full_path']);
+            $fail('Photo and signature must be valid JPG or PNG images.');
+        }
+        $data[$column] = $file['file_name'];
+        $uploaded[$input] = $column;
+    }
+
+    // 6. Find the student's other records (by the SAVED Aadhaar)
+    $all_forms = !empty($primary_form['aadhar'])
+        ? $this->Model_school_institutions->get_exam_forms_by_aadhar_and_school($primary_form['aadhar'], $school_code)
+        : $rows;
+
+    $shared = array_intersect_key($data, array_flip(array(
+        'name', 'father_name', 'mother_name', 'dob', 'age', 'aadhar',
+        'marital', 'nationality', 'perm_address', 'phone_number'
+    )));
+
+    // 7. Update
+    $updated_count = 0;
+    foreach ($all_forms as $form) {
+        if ((int) $form['id'] === $id) {
+            $row = $data; // full update
+        } else {
+            $session = $this->db->where('current_session', $form['batch_session'])
+                ->limit(1)->get('batch_session_tb')->row_array();
+            if (!$this->is_exam_form_window_open($session)) {
+                continue;
+            }
+            $row = $shared; // personal details only
+
+            // passing marksheet differs by year, so it is not copied
+            foreach ($uploaded as $input => $column) {
+                if ($input === 'passing_marksheet') {
+                    continue;
+                }
+                $dir = 'uploads/exam_form/' . $form['ref_no'];
+                if ((is_dir($dir) || mkdir($dir, 0777, TRUE))
+                    && copy($upload_dir . '/' . $data[$column], $dir . '/' . $data[$column])) {
+                    $row[$column] = $data[$column];
+                }
+            }
+        }
+
+        if ($this->Model_school_institutions->Update_institution_details('exam_form_tb', $row, $form['id'])) {
+            $updated_count++;
+        } else {
+            log_message('error', 'Exam form update failed for ID ' . $form['id']);
+        }
+    }
+
+    $_SESSION['msg'] = $updated_count > 0 ? 'success' : 'danger';
+    $_SESSION['errmsg'] = $updated_count > 0
+        ? "Exam form updated for {$updated_count} session(s)."
+        : 'Exam form update failed.';
+    redirect(base_url('pre_view_exam_form/' . $id));
+}
+
 	
 	public function all_exam_form_details()
 	{		
@@ -1230,6 +1386,8 @@ class School_institutions extends CI_Controller
 		) {
 			return array('ok' => FALSE, 'error' => 'Choose a course assigned to your institution.');
 		}
+		$is_final_year = ($course === '3rd Year GNM');
+
 		$effective_assessments = array();
 		if ($is_new_form) {
 			foreach ($this->Internal_marks_model->get_assessment_catalog($session_label, $course) as $configured_subject) {
@@ -1256,10 +1414,7 @@ class School_institutions extends CI_Controller
 				}
 				$selected_slots[(int) $posted_slot] = TRUE;
 			}
-			if (empty($selected_slots) && $is_new_form) {
-				return array('ok' => FALSE, 'error' => 'Select at least one subject and enter its configured marks.');
-			}
-			if (empty($selected_slots) && !$is_new_form) {
+			if (empty($selected_slots)) {
 				return array('ok' => FALSE, 'error' => 'Select at least one subject for this examination form.');
 			}
 		}
@@ -1276,20 +1431,17 @@ class School_institutions extends CI_Controller
 			$data[$subject_field] = NULL;
 			$data[$id_field] = NULL;
 			$mark_fields = array(
-				'practical' => $subject_field . '_practical_marks',
-				'theory' => $subject_field . '_theory_marks',
+				'practical'  => $subject_field . '_practical_marks',
+				'theory'     => $subject_field . '_theory_marks',
 				'internship' => $subject_field . '_term_marks'
 			);
 			foreach ($mark_fields as $mark_field) {
 				$data[$mark_field] = NULL;
 			}
-			if (!$has_explicit_selection && $subject_name === '') {
-				continue;
-			}
+
 			$is_selected = $has_explicit_selection
 				? isset($selected_slots[$slot])
-				: ($subject_name !== '' || $posted_id !== '');
-
+				: $subject_name !== '';
 			if (!$is_selected) {
 				continue;
 			}
@@ -1299,49 +1451,52 @@ class School_institutions extends CI_Controller
 			}
 			$this->db->from('subjects_details_tb')->where('course', $course);
 			if ($posted_id !== '') {
-				$this->db->where('id', (int) $posted_id);
-				$subject = $this->db->limit(1)->get()->row_array();
+				$subject = $this->db->where('id', (int) $posted_id)->limit(1)->get()->row_array();
 			} else {
-				$this->db->where('subject_name', $subject_name);
-				$matches = $this->db->get()->result_array();
+				$matches = $this->db->where('subject_name', $subject_name)->get()->result_array();
 				$subject = count($matches) === 1 ? $matches[0] : NULL;
 			}
+
+			$existing_subject_name = $allow_unconfigured_existing
+				&& is_array($existing_record)
+				&& isset($existing_record[$subject_field])
+				? $existing_record[$subject_field]
+				: '';
+
 			$historical_subject_alias = FALSE;
-			if ($subject && $allow_unconfigured_existing && is_array($existing_record)) {
-				$existing_subject_name = isset($existing_record[$subject_field])
-					? $existing_record[$subject_field]
-					: '';
-				$canonical_subject_name = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
-				$historical_subject_alias = $canonical_subject_name !== ''
-					&& $canonical_subject_name === $this->Internal_marks_model->normalize_exam_subject_name($subject_name)
-					&& $canonical_subject_name === $this->Internal_marks_model->normalize_exam_subject_name($existing_subject_name);
+			$same_as_saved = FALSE;
+			if ($subject) {
+				$canonical = $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name']);
+				$same_as_saved = $existing_subject_name !== ''
+					&& $canonical === $this->Internal_marks_model->normalize_exam_subject_name($existing_subject_name);
+				$historical_subject_alias = $same_as_saved
+					&& $canonical !== ''
+					&& $canonical === $this->Internal_marks_model->normalize_exam_subject_name($subject_name);
 			}
 			if (
 				!$subject
 				|| $subject_name === ''
-				|| (
-					strcasecmp(trim($subject['subject_name']), $subject_name) !== 0
-					&& !$historical_subject_alias
-				)
+				|| (strcasecmp(trim($subject['subject_name']), $subject_name) !== 0 && !$historical_subject_alias)
 			) {
-				return array('ok' => FALSE, 'error' => 'A selected subject does not belong to the chosen course.');
+				return array('ok' => FALSE, 'error' => 'A selected subject does not belong to ' . $course . '.');
 			}
+
 			$subject_id = (int) $subject['id'];
 			if (isset($seen_subjects[$subject_id])) {
 				return array('ok' => FALSE, 'error' => 'Select each subject only once.');
 			}
 			$seen_subjects[$subject_id] = TRUE;
 			$data[$id_field] = $subject_id;
-			$existing_subject_name = $allow_unconfigured_existing
-				&& is_array($existing_record)
-				&& isset($existing_record[$subject_field])
-				? $existing_record[$subject_field]
-				: '';
-			$data[$subject_field] = $existing_subject_name !== ''
-				&& $this->Internal_marks_model->normalize_exam_subject_name($existing_subject_name)
-					=== $this->Internal_marks_model->normalize_exam_subject_name($subject['subject_name'])
-				? $existing_subject_name
-				: $subject['subject_name'];
+			$data[$subject_field] = $same_as_saved ? $existing_subject_name : $subject['subject_name'];
+
+			// Other years: keep any saved theory/term marks untouched
+			if (!$is_final_year && $same_as_saved) {
+				foreach (array('theory', 'internship') as $key) {
+					$field = $mark_fields[$key];
+					$data[$field] = isset($existing_record[$field]) ? $existing_record[$field] : NULL;
+				}
+			}
+
 			if ($is_new_form) {
 				$components = isset($effective_assessments[$subject_id])
 					? $effective_assessments[$subject_id]
@@ -1365,56 +1520,42 @@ class School_institutions extends CI_Controller
 					$components[$assessment['component']] = $assessment;
 				}
 			}
-			if (empty($components)) {
-				if ($allow_unconfigured_existing && is_array($existing_record)) {
-					foreach ($mark_fields as $component => $mark_field) {
-						$raw_mark = $this->input->post($mark_field, TRUE);
-						$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
-						if ($raw_mark === '') {
-							continue;
-						}
-						if (
-							!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
-							|| (float) $raw_mark > 99999.99
-						) {
-							return array(
-								'ok' => FALSE,
-								'error' => ucfirst($component) . ' marks for this previous session must be between 0 and 99999.99.'
-							);
-						}
-						$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');
-					}
-					continue;
-				}
+
+			if (empty($components) && !($allow_unconfigured_existing && is_array($existing_record))) {
 				return array(
 					'ok' => FALSE,
 					'error' => 'Marks are not configured for ' . $subject['subject_name'] . '. Contact the board administrator.'
 				);
 			}
+			$unconfigured = empty($components);
 
-			$component_fields = array(
-				'practical' => $subject_field . '_practical_marks',
-				'theory' => $subject_field . '_theory_marks',
-				'internship' => $subject_field . '_term_marks'
-			);
-			foreach ($component_fields as $component => $mark_field) {
+			foreach ($mark_fields as $component => $mark_field) {
+				if (!$is_final_year && $component !== 'practical') {
+					continue;
+				}
 				$raw_mark = $this->input->post($mark_field, TRUE);
 				$raw_mark = is_scalar($raw_mark) ? trim((string) $raw_mark) : '';
-				if (!isset($components[$component])) {
+
+				if (!$unconfigured && !isset($components[$component])) {
 					if ($raw_mark !== '') {
 						return array('ok' => FALSE, 'error' => 'Marks were entered for a component that is not enabled.');
 					}
 					continue;
 				}
+				if ($unconfigured && $raw_mark === '') {
+					continue;
+				}
+
+				$max = $unconfigured ? 99999.99 : $components[$component]['max_marks'];
 				if (
 					!preg_match('/\A(?:[0-9]+(?:\.[0-9]{1,2})?|\.[0-9]{1,2})\z/', $raw_mark)
-					|| (float) $raw_mark > (float) $components[$component]['max_marks']
+					|| (float) $raw_mark > (float) $max
 				) {
-					$component_label = $component === 'internship' ? 'Internship term' : ucfirst($component);
+					$label = $component === 'internship' ? 'Internship term' : ucfirst($component);
 					return array(
 						'ok' => FALSE,
-						'error' => $component_label . ' marks for ' . $subject['subject_name']
-							. ' must be between 0 and ' . $components[$component]['max_marks'] . '.'
+						'error' => $label . ' marks for ' . $subject['subject_name']
+							. ' (' . $course . ') must be between 0 and ' . $max . '.'
 					);
 				}
 				$data[$mark_field] = number_format((float) $raw_mark, 2, '.', '');

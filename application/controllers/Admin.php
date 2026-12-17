@@ -963,6 +963,15 @@ public function get_admit_course()
 					if($this->upload->do_upload('candidate')==true)
 					{
 						$data['uploaddata']=$this->upload->data();
+						if (!exam_form_upload_is_jpeg_or_png($data['uploaddata']['full_path'])) {
+							if (is_file($data['uploaddata']['full_path']) && !unlink($data['uploaddata']['full_path'])) {
+								log_message('error', 'Could not remove rejected candidate photo upload.');
+							}
+							$_SESSION['msg']="warning";
+							$_SESSION['errmsg']="Photo must be a valid .JPG, .JPEG, or .PNG image.";
+							redirect($_SERVER['HTTP_REFERER']);
+							return;
+						}
 						foreach($data as $d)
 						{
 							$candidate=$d['file_name'];
@@ -985,6 +994,15 @@ public function get_admit_course()
 					if($this->upload->do_upload('signature')==true)
 					{
 						$data['uploaddata']=$this->upload->data();
+						if (!exam_form_upload_is_jpeg_or_png($data['uploaddata']['full_path'])) {
+							if (is_file($data['uploaddata']['full_path']) && !unlink($data['uploaddata']['full_path'])) {
+								log_message('error', 'Could not remove rejected candidate signature upload.');
+							}
+							$_SESSION['msg']="warning";
+							$_SESSION['errmsg']="Signature must be a valid .JPG, .JPEG, or .PNG image.";
+							redirect($_SERVER['HTTP_REFERER']);
+							return;
+						}
 						foreach($data as $d)
 						{
 							$signature=$d['file_name'];

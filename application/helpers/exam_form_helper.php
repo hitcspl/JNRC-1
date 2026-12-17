@@ -41,3 +41,19 @@ if (!function_exists('exam_form_upload_is_pdf')) {
 		return strtolower(pathinfo(parse_url($filename, PHP_URL_PATH), PATHINFO_EXTENSION)) === 'pdf';
 	}
 }
+
+if (!function_exists('exam_form_upload_is_jpeg_or_png')) {
+	function exam_form_upload_is_jpeg_or_png($path)
+	{
+		$path = (string) $path;
+		$extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+		if (!is_file($path) || !in_array($extension, array('jpg', 'jpeg', 'png'), TRUE)) {
+			return FALSE;
+		}
+
+		$image = @getimagesize($path);
+		return is_array($image)
+			&& isset($image[2])
+			&& in_array($image[2], array(IMAGETYPE_JPEG, IMAGETYPE_PNG), TRUE);
+	}
+}
